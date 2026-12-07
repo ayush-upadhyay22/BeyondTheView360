@@ -1,8 +1,0 @@
-node_modules
-dist
-coverage
-package-lock.json
-packages/core/drizzle
-samples
-.local-infra
-dist-server

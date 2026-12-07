@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="description" content="Create and share immersive 360° virtual tours." />
+    <meta name="theme-color" content="#0b1220" />
+    <title>BeyondTheView360</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        --bg: #0b1220;
+        --card: #121a2b;
+        --line: #243049;
+        --text: #e8eef8;
+        --muted: #9aa8c3;
+        --brand: #7dd3fc;
+        --ember: #fbbf24;
+      }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        min-height: 100vh;
+        font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, sans-serif;
+        background:
+          radial-gradient(ellipse at top, rgba(56, 189, 248, 0.18), transparent 60%),
+          radial-gradient(ellipse at bottom right, rgba(245, 158, 11, 0.12), transparent 55%),
+          var(--bg);
+        color: var(--text);
+      }
+      main { max-width: 960px; margin: 0 auto; padding: 6rem 1.25rem 4rem; text-align: center; }
+      .badge {
+        display: inline-block;
+        margin-bottom: 1rem;
+        border: 1px solid rgba(125, 211, 252, 0.35);
+        background: rgba(125, 211, 252, 0.1);
+        color: var(--brand);
+        border-radius: 999px;
+        padding: 0.3rem 0.75rem;
+        font-size: 0.75rem;
+        font-weight: 600;
+      }
+      h1 { margin: 0; font-size: clamp(2.4rem, 6vw, 4rem); letter-spacing: -0.03em; line-height: 1.05; }
+      h1 span {
+        display: block;
+        background: linear-gradient(90deg, var(--brand), var(--ember));
+        -webkit-background-clip: text;
+        background-clip: text;
+        color: transparent;
+      }
+      p.lead { max-width: 38rem; margin: 1.5rem auto 0; color: #cbd5e1; font-size: 1.125rem; line-height: 1.6; }
+      .grid { display: grid; gap: 1rem; margin-top: 3.5rem; text-align: left; }
+      @media (min-width: 720px) { .grid { grid-template-columns: 1fr 1fr; } }
+      article { background: var(--card); border: 1px solid var(--line); border-radius: 1rem; padding: 1.25rem 1.35rem; }
+      h2 { margin: 0 0 0.4rem; font-size: 1rem; }
+      article p { margin: 0; color: var(--muted); font-size: 0.92rem; line-height: 1.55; }
+      footer { margin-top: 4rem; color: #64748b; font-size: 0.75rem; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <p class="badge">360° virtual tours, made simple</p>
+      <h1>
+        Step inside every space.
+        <span>Share it in minutes.</span>
+      </h1>
+      <p class="lead">
+        Upload 360° photos, connect them with clickable hotspots and share immersive tours anywhere.
+      </p>
+      <section class="grid">
+        <article>
+          <h2>Drop in your panoramas</h2>
+          <p>Drag 360° photos from any camera. They are stored securely and ready to walk through.</p>
+        </article>
+        <article>
+          <h2>Connect rooms with a click</h2>
+          <p>Place hotspots inside each panorama to move between scenes or show a note.</p>
+        </article>
+        <article>
+          <h2>Look around any way</h2>
+          <p>Drag, pinch, or tilt a phone. Visitors see the space the way you left it.</p>
+        </article>
+        <article>
+          <h2>Share or embed</h2>
+          <p>Send a link, or drop one line of HTML onto your own website.</p>
+        </article>
+      </section>
+      <footer>© BeyondTheView360</footer>
+    </main>
+  </body>
+</html>
