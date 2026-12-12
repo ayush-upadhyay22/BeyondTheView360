@@ -97,21 +97,29 @@ const app = createApp({
   },
 });
 
-if (process.env.MIGRATE_ON_START !== '0') {
-  const folder = resolve(here, '../../../packages/core/drizzle');
-  try {
-    await migrate(dbHandle.db, { migrationsFolder: folder });
-    logger.info('database migrations applied');
-  } catch (err) {
-    const cause = err instanceof Error && 'cause' in err ? err.cause : err;
-    console.error('database migrate failed:', cause ?? err);
-    throw err;
-  }
-}
-
 const server = app.listen(config.PORT, '0.0.0.0', () => {
   logger.info(`host listening on http://0.0.0.0:${config.PORT}`);
 });
+
+/** Pages stay up when Postgres is down. API calls that need the DB still fail. */
+let dbReady = false;
+
+async function connectDatabase(): Promise<void> {
+  if (process.env.MIGRATE_ON_START === '0') {
+    dbReady = true;
+    return;
+  }
+  const folder = resolve(here, '../../../packages/core/drizzle');
+  try {
+    await migrate(dbHandle.db, { migrationsFolder: folder });
+    dbReady = true;
+    logger.info('database migrations applied');
+    await failStuckScenes({ maxAgeMs: 0 });
+  } catch (err) {
+    const cause = err instanceof Error && 'cause' in err ? err.cause : err;
+    logger.error({ err: cause ?? err }, 'database unavailable; serving the site without it');
+  }
+}
 
 /**
  * Inline queue is in-memory only. After an OOM/crash, scenes can sit forever in
@@ -144,16 +152,13 @@ async function failStuckScenes(opts: { maxAgeMs: number }): Promise<number> {
   return rows.length;
 }
 
-// Fail orphans from the previous process after listen is up.
-void failStuckScenes({ maxAgeMs: 0 }).catch((err: unknown) =>
-  logger.error({ err }, 'startup stuck-scene recovery failed'),
-);
+void connectDatabase();
 
 const stuckMinutes = Number(process.env.STUCK_SCENE_MINUTES ?? 2);
 const sweepMs = Number(process.env.SWEEP_INTERVAL_SECONDS ?? 60) * 1000;
 let sweeping = false;
 const sweepTimer = setInterval(() => {
-  if (sweeping) return;
+  if (!dbReady || sweeping) return;
   sweeping = true;
   void failStuckScenes({
     maxAgeMs: Math.max(1, stuckMinutes) * 60_000,
