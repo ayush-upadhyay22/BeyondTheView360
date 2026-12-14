@@ -49,12 +49,14 @@ sharp.concurrency(1);
 
 const dbHandle = createDb(config.DATABASE_URL);
 const storage = createStorage(config, { db: dbHandle.db });
-const maxInputPixels = Number(process.env.MAX_INPUT_PIXELS ?? 33_554_432);
+const maxInputPixels = Number(process.env.MAX_INPUT_PIXELS ?? 67_108_864);
+const maxOutputWidth = Number(process.env.MAX_OUTPUT_WIDTH ?? 4096);
 const processor = createSceneProcessor({
   db: dbHandle.db,
   storage,
   logger,
-  maxInputPixels: Number.isFinite(maxInputPixels) ? maxInputPixels : 33_554_432,
+  maxInputPixels: Number.isFinite(maxInputPixels) ? maxInputPixels : 67_108_864,
+  maxOutputWidth: Number.isFinite(maxOutputWidth) && maxOutputWidth > 0 ? maxOutputWidth : 4096,
 });
 
 const queue = createInlineSceneQueue({

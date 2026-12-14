@@ -21,6 +21,7 @@ export interface ProcessorDeps {
   storage: StorageDriver;
   logger: Logger;
   maxInputPixels: number;
+  maxOutputWidth?: number;
 }
 
 export type ProcessResult =
@@ -98,6 +99,7 @@ export function createSceneProcessor(deps: ProcessorDeps) {
       const result = await withTimeout(
         processPanorama(original, {
           maxInputPixels: deps.maxInputPixels,
+          maxOutputWidth: deps.maxOutputWidth,
           onProgress: (p) => setProgress(Math.max(5, Math.min(95, p))),
         }),
         Number.isFinite(PROCESS_TIMEOUT_MS) ? PROCESS_TIMEOUT_MS : 180_000,

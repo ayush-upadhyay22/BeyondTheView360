@@ -1,4 +1,10 @@
-import { MIN_PANORAMA_WIDTH, TARGET_ASPECT_RATIO } from './constants.js';
+import {
+  MAX_ASPECT_RATIO,
+  MIN_ASPECT_RATIO,
+  MIN_PANORAMA_WIDTH,
+  MIN_SOURCE_SIDE,
+  TARGET_ASPECT_RATIO,
+} from './constants.js';
 
 /**
  * View coordinates used across the platform:
@@ -41,13 +47,51 @@ export function vectorToYawPitch(x: number, y: number, z: number): { yaw: number
 /**
  * 2:1 canvas that can hold `width`×`height` without stretching: extra space is letterboxed.
  * Wide strips grow in height; tall landscapes grow in width. Small photos are upscaled so the
- * sphere always has at least MIN_PANORAMA_WIDTH texels.
+ * sphere always has at least MIN_PANORAMA_WIDTH texels. `maxWidth` downsamples huge sources
+ * instead of rejecting them (a 1 MB 6K JPEG is still millions of pixels).
  */
-export function equirectCanvasSize(width: number, height: number): { width: number; height: number } {
+export function equirectCanvasSize(
+  width: number,
+  height: number,
+  maxWidth = Number.POSITIVE_INFINITY,
+): { width: number; height: number } {
   const raw = width >= height * TARGET_ASPECT_RATIO ? width : height * TARGET_ASPECT_RATIO;
-  const canvasWidth = Math.max(raw, MIN_PANORAMA_WIDTH);
-  const even = canvasWidth + (canvasWidth % 2);
+  let canvasWidth = Math.max(raw, MIN_PANORAMA_WIDTH);
+  if (Number.isFinite(maxWidth) && maxWidth >= MIN_PANORAMA_WIDTH) {
+    canvasWidth = Math.min(canvasWidth, maxWidth);
+  }
+  const even =
+    canvasWidth % 2 === 0
+      ? canvasWidth
+      : canvasWidth + 1 > maxWidth
+        ? canvasWidth - 1
+        : canvasWidth + 1;
   return { width: even, height: even / 2 };
+}
+
+/** Throws a user-facing Error unless the image is a usable landscape panorama. */
+export function validatePanoramaDimensions({ width, height }: { width: number; height: number }): void {
+  if (!width || !height) {
+    throw new Error('We could not read the image size. The file may be corrupted.');
+  }
+  if (width < MIN_SOURCE_SIDE || height < MIN_SOURCE_SIDE) {
+    throw new Error(
+      `This image is too small (${width}×${height}). Please upload a photo, not a thumbnail.`,
+    );
+  }
+  const ratio = width / height;
+  if (ratio < MIN_ASPECT_RATIO) {
+    throw new Error(
+      `This looks like a portrait photo (${width}×${height}). ` +
+        'Upload a landscape 360° image (wider than it is tall).',
+    );
+  }
+  if (ratio > MAX_ASPECT_RATIO) {
+    throw new Error(
+      `This image is extremely wide (${width}×${height}, ratio ${ratio.toFixed(2)}:1). ` +
+        `Please export a panorama no more than ${MAX_ASPECT_RATIO}:1.`,
+    );
+  }
 }
 
 /** Maps equirectangular texture coordinates (u right, v down, both 0..1) to yaw/pitch. */

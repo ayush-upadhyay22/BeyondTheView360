@@ -65,6 +65,7 @@ export function startWorker(deps: WorkerDeps): RunningWorker {
     storage,
     logger,
     maxInputPixels: config.MAX_INPUT_PIXELS,
+    maxOutputWidth: config.MAX_OUTPUT_WIDTH,
   });
 
   const worker = new Worker<ProcessSceneJobData, ProcessResult>(SCENE_QUEUE, processor, {

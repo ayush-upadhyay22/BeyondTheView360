@@ -85,25 +85,33 @@ export function Uploader({
   }, [busy]);
 
   function addFiles(files: FileList | File[]) {
-    let slots =
-      remaining - items.filter((i) => i.state === 'waiting' || i.state === 'uploading').length;
-    const added: UploadItem[] = [...files].map((file) => {
-      const key = `u${++counter.current}`;
-      const problem = precheckFile(file, maxBytes);
-      if (problem) return { key, file, progress: 0, state: 'error', error: problem };
-      if (slots <= 0) {
-        return {
-          key,
-          file,
-          progress: 0,
-          state: 'error',
-          error: 'Scene limit for this tour reached.',
-        };
+    const incoming = [...files];
+    void (async () => {
+      let slots =
+        remaining - items.filter((i) => i.state === 'waiting' || i.state === 'uploading').length;
+      const added: UploadItem[] = [];
+      for (const file of incoming) {
+        const key = `u${++counter.current}`;
+        const problem = await precheckFile(file, maxBytes);
+        if (problem) {
+          added.push({ key, file, progress: 0, state: 'error', error: problem });
+          continue;
+        }
+        if (slots <= 0) {
+          added.push({
+            key,
+            file,
+            progress: 0,
+            state: 'error',
+            error: 'Scene limit for this tour reached.',
+          });
+          continue;
+        }
+        slots -= 1;
+        added.push({ key, file, progress: 0, state: 'waiting' });
       }
-      slots -= 1;
-      return { key, file, progress: 0, state: 'waiting' };
-    });
-    setItems((list) => [...list, ...added]);
+      setItems((list) => [...list, ...added]);
+    })();
   }
 
   function onDrop(e: DragEvent) {

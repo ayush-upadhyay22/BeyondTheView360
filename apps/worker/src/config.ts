@@ -7,6 +7,7 @@ export const workerEnvSchema = baseEnvSchema
   .extend({
     WORKER_CONCURRENCY: envInt(2, 1, 64),
     MAX_INPUT_PIXELS: envInt(268_435_456, 1_000_000, 1_073_741_824),
+    MAX_OUTPUT_WIDTH: envInt(8192, 1024, 16384),
     STUCK_SCENE_MINUTES: envInt(15, 1, 24 * 60),
     SWEEP_INTERVAL_SECONDS: envInt(60, 5, 3600),
     PENDING_UPLOAD_TTL_HOURS: envInt(24, 1, 24 * 30),

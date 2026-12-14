@@ -1,5 +1,7 @@
-import { MAX_ASPECT_RATIO, MIN_ASPECT_RATIO, MIN_SOURCE_SIDE, type AllowedUploadType } from '@btv/shared';
+import { validatePanoramaDimensions, type AllowedUploadType } from '@btv/shared';
 import { PermanentError } from '../errors.js';
+
+export { validatePanoramaDimensions };
 
 /** Identifies JPEG / PNG / WebP by their file signature, ignoring names and declared types. */
 export function detectImageType(buf: Uint8Array): AllowedUploadType | null {
@@ -18,28 +20,12 @@ export interface Dimensions {
   height: number;
 }
 
-/** Throws a user-facing PermanentError unless the image is a usable equirectangular panorama. */
-export function validatePanoramaDimensions({ width, height }: Dimensions): void {
-  if (!width || !height) {
-    throw new PermanentError('We could not read the image size. The file may be corrupted.');
-  }
-  if (width < MIN_SOURCE_SIDE || height < MIN_SOURCE_SIDE) {
-    throw new PermanentError(
-      `This image is too small (${width}×${height}). Please upload a photo, not a thumbnail.`,
-    );
-  }
-  const ratio = width / height;
-  if (ratio < MIN_ASPECT_RATIO) {
-    throw new PermanentError(
-      `This looks like a portrait photo (${width}×${height}). ` +
-        'Upload a landscape 360° image (wider than it is tall).',
-    );
-  }
-  if (ratio > MAX_ASPECT_RATIO) {
-    throw new PermanentError(
-      `This image is extremely wide (${width}×${height}, ratio ${ratio.toFixed(2)}:1). ` +
-        `Please export a panorama no more than ${MAX_ASPECT_RATIO}:1.`,
-    );
+/** Throws a PermanentError unless the image is a usable equirectangular panorama. */
+export function assertPanoramaDimensions(size: Dimensions): void {
+  try {
+    validatePanoramaDimensions(size);
+  } catch (err) {
+    throw new PermanentError(err instanceof Error ? err.message : 'This image is not a valid panorama.');
   }
 }
 

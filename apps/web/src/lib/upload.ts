@@ -2,6 +2,7 @@ import {
   ALLOWED_UPLOAD_TYPES,
   UPLOAD_CHUNK_BYTES,
   normalizeUploadContentType,
+  validatePanoramaDimensions,
   type AllowedUploadType,
   type PresignUploadResponse,
   type SceneDTO,
@@ -25,11 +26,44 @@ export function formatBytes(bytes: number): string {
   return `${(bytes / 1024 ** 3).toFixed(2)} GB`;
 }
 
+async function readImageSize(file: File): Promise<{ width: number; height: number } | null> {
+  try {
+    if (typeof createImageBitmap === 'function') {
+      const bmp = await createImageBitmap(file);
+      const size = { width: bmp.width, height: bmp.height };
+      bmp.close();
+      return size;
+    }
+  } catch {
+    /* fall through to HTMLImageElement */
+  }
+  return new Promise((resolve) => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      resolve({ width: img.naturalWidth, height: img.naturalHeight });
+      URL.revokeObjectURL(url);
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+      resolve(null);
+    };
+    img.src = url;
+  });
+}
+
 /** Client-side pre-checks; the worker re-validates everything from the actual bytes. */
-export function precheckFile(file: File, maxBytes: number): string | null {
+export async function precheckFile(file: File, maxBytes: number): Promise<string | null> {
   if (!contentTypeForUpload(file)) return 'Only JPEG, PNG or WebP images are supported.';
   if (file.size > maxBytes) {
     return `File is ${formatBytes(file.size)}; the limit is ${formatBytes(maxBytes)}.`;
+  }
+  const size = await readImageSize(file);
+  if (!size) return 'We could not read this image. The file may be corrupted.';
+  try {
+    validatePanoramaDimensions(size);
+  } catch (err) {
+    return err instanceof Error ? err.message : 'This image is not a valid panorama.';
   }
   return null;
 }

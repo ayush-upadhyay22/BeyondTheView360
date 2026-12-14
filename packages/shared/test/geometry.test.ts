@@ -4,6 +4,7 @@ import {
   equirectCanvasSize,
   normalizeYaw,
   uvToYawPitch,
+  validatePanoramaDimensions,
   vectorToYawPitch,
   yawPitchToVector,
 } from '../src/geometry.js';
@@ -50,6 +51,17 @@ describe('geometry', () => {
     expect(equirectCanvasSize(4000, 1000)).toEqual({ width: 4000, height: 2000 });
     expect(equirectCanvasSize(4000, 3000)).toEqual({ width: 6000, height: 3000 });
     expect(equirectCanvasSize(615, 325)).toEqual({ width: 2048, height: 1024 });
+  });
+
+  it('downsamples huge sources onto a capped canvas instead of growing past maxWidth', () => {
+    expect(equirectCanvasSize(6080, 3040, 4096)).toEqual({ width: 4096, height: 2048 });
+    expect(equirectCanvasSize(4000, 3000, 4096)).toEqual({ width: 4096, height: 2048 });
+  });
+
+  it('rejects portraits and thumbnails, accepts landscapes', () => {
+    expect(() => validatePanoramaDimensions({ width: 2048, height: 1024 })).not.toThrow();
+    expect(() => validatePanoramaDimensions({ width: 2000, height: 3000 })).toThrow(/portrait/);
+    expect(() => validatePanoramaDimensions({ width: 16, height: 8 })).toThrow(/too small/);
   });
 
   it('measures angular distance', () => {

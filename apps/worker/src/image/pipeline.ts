@@ -1,7 +1,7 @@
 import sharp from 'sharp';
 import { equirectCanvasSize, THUMBNAIL_WIDTH, variantWidthsFor } from '@btv/shared';
 import { PermanentError } from '../errors.js';
-import { detectImageType, orientedDimensions, validatePanoramaDimensions } from './validate.js';
+import { assertPanoramaDimensions, detectImageType, orientedDimensions } from './validate.js';
 
 export interface ProcessedPanorama {
   width: number;
@@ -14,10 +14,16 @@ export interface ProcessedPanorama {
 }
 
 export interface PipelineOptions {
+  /** Sharp decode bomb-guard (width × height). Oversized panoramas are downsampled, not rejected. */
   maxInputPixels: number;
+  /** Cap the 2:1 output canvas (4096 on small hosts) so a 1 MB 6K JPEG still processes. */
+  maxOutputWidth?: number;
   /** Called with 0–100 as work progresses. */
   onProgress?: (percent: number) => Promise<void> | void;
 }
+
+/** Allow reading 8K panoramas even when the host caps *output* below that. */
+const DECODE_PIXELS = 67_108_864;
 
 const SHARP_FORMATS: Record<string, string> = {
   'image/jpeg': 'jpeg',
@@ -44,19 +50,17 @@ export async function processPanorama(
     throw new PermanentError('Unsupported file. Please upload a JPEG, PNG or WebP image.');
   }
 
-  const input = () =>
+  const decodeLimit = Math.max(opts.maxInputPixels, DECODE_PIXELS);
+  const decoder = () =>
     sharp(original, {
-      limitInputPixels: opts.maxInputPixels,
+      limitInputPixels: decodeLimit,
       failOn: 'error',
       sequentialRead: true,
-    }).rotate();
+    });
 
   let meta: sharp.Metadata;
   try {
-    meta = await sharp(original, {
-      limitInputPixels: opts.maxInputPixels,
-      sequentialRead: true,
-    }).metadata();
+    meta = await decoder().metadata();
   } catch (err) {
     const msg = err instanceof Error ? err.message : '';
     if (/pixel limit/i.test(msg)) {
@@ -68,12 +72,14 @@ export async function processPanorama(
     throw new PermanentError('The file contents do not match a JPEG, PNG or WebP image.');
   }
   const { width, height } = orientedDimensions(meta);
-  if (width * height > opts.maxInputPixels) {
-    throw new PermanentError('This image is too large to process. Please use a smaller file.');
-  }
-  validatePanoramaDimensions({ width, height });
-  const canvas = equirectCanvasSize(width, height);
+  assertPanoramaDimensions({ width, height });
+  const canvas = equirectCanvasSize(width, height, opts.maxOutputWidth);
   await report(15);
+
+  // rotate() disables JPEG shrink-on-load, which OOMs 8K files on 512 MB hosts.
+  // Only bake EXIF orientation when the file actually has one.
+  const needsRotate = (meta.orientation ?? 1) !== 1;
+  const input = () => (needsRotate ? decoder().rotate() : decoder());
 
   /** Letterbox onto 2:1 so a 4:1 phone pan or a 4:3 export is not stretched on the sphere. */
   const toEquirect = (w: number, h: number) =>
@@ -83,6 +89,7 @@ export async function processPanorama(
       fit: 'contain',
       background: { r: 11, g: 18, b: 32 },
       kernel: 'lanczos3',
+      fastShrinkOnLoad: true,
     });
 
   const widths = variantWidthsFor(canvas.width);

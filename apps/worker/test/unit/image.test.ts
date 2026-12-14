@@ -144,12 +144,16 @@ describe('processPanorama', () => {
     );
   });
 
-  it('fails permanently when the pixel limit is exceeded', async () => {
-    const input = await solid(2048, 1024).jpeg().toBuffer();
-    await expect(processPanorama(input, { maxInputPixels: 1_000_000 })).rejects.toThrow(
-      /too large/,
-    );
-  });
+  it('downsamples a 6K panorama onto a 4096 canvas instead of rejecting it', async () => {
+    const input = await solid(6080, 3040).jpeg({ quality: 40 }).toBuffer();
+    const out = await processPanorama(input, {
+      maxInputPixels: 16_777_216,
+      maxOutputWidth: 4096,
+    });
+    expect(out.width).toBe(4096);
+    expect(out.height).toBe(2048);
+    expect(out.variants.map((v) => v.width)).toEqual([1024, 2048, 4096]);
+  }, 30_000);
 });
 
 describe('isFinalAttempt', () => {
