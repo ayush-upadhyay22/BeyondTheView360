@@ -1,5 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import request from 'supertest';
 import { eq } from 'drizzle-orm';
+import { CSRF_HEADER, CSRF_HEADER_VALUE } from '@btv/shared';
 import type { AdminOverviewDTO, AdminUserDetailDTO, AdminUserListDTO } from '@btv/shared';
 import { scenes, users } from '@btv/core';
 import { bootLight, integrationEnabled, signup, type LightStack } from './helpers.js';
@@ -285,6 +287,41 @@ describe.skipIf(!integrationEnabled)('subscriptions, plan limits and the admin d
     expect(renewed.status).toBe(200);
     expect(renewed.body.user).toMatchObject({ plan: 'pro', status: 'active', requestedPlan: null });
     expect((await a.send('delete', `/api/tours/${tour.id}`)).status).toBe(204);
+  });
+
+  it('lets only the emails in ADMIN_EMAILS into the admin area', async () => {
+    const boss = await signup(stack.app, 'boss');
+    const other = await signup(stack.app, 'other');
+    await stack.db.update(users).set({ role: 'admin' }).where(eq(users.email, boss.email));
+    await stack.db.update(users).set({ role: 'admin' }).where(eq(users.email, other.email));
+    // Without an allowlist the role alone decides.
+    expect((await other.agent.get('/api/admin/overview')).status).toBe(200);
+
+    const locked = await bootLight({
+      env: { ADMIN_EMAILS: ` ${boss.email.toUpperCase()} ` },
+      reuseDb: stack.db,
+    });
+    try {
+      const login = async (email: string) => {
+        const agent = request.agent(locked.app);
+        const res = await agent
+          .post('/api/auth/login')
+          .set(CSRF_HEADER, CSRF_HEADER_VALUE)
+          .send({ email, password: 'integration-password' });
+        return { agent, role: res.body.user.role as string };
+      };
+      const allowed = await login(boss.email);
+      expect(allowed.role).toBe('admin');
+      expect((await allowed.agent.get('/api/admin/overview')).status).toBe(200);
+      expect((await allowed.agent.get('/api/auth/me')).body.user.role).toBe('admin');
+
+      const denied = await login(other.email);
+      expect(denied.role).toBe('user');
+      expect((await denied.agent.get('/api/admin/overview')).status).toBe(403);
+      expect((await denied.agent.get('/api/auth/me')).body.user.role).toBe('user');
+    } finally {
+      await locked.close();
+    }
   });
 
   it('validates admin input and protects the dashboard from its own admin', async () => {

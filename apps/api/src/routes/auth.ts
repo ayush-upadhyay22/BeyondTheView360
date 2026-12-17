@@ -2,6 +2,7 @@ import { Router, type CookieOptions, type Response } from 'express';
 import { eq } from 'drizzle-orm';
 import { addDays, loginSchema, signupSchema, TRIAL_PLAN_KEY } from '@btv/shared';
 import { users } from '@btv/core';
+import { withAdminAllowlist } from '../auth/admins.js';
 import { hashPassword, verifyAgainstDummy, verifyPassword } from '../auth/password.js';
 import { createSession, deleteSession, SESSION_COOKIE } from '../auth/sessions.js';
 import { conflict, HttpError } from '../errors.js';
@@ -29,7 +30,8 @@ export function authRouter(deps: AppDeps): Router {
   });
 
   async function userBody(user: SubscriptionUser) {
-    return toUserDTO(user, resolveEntitlements(user, await loadPlan(db, user.plan)));
+    const e = resolveEntitlements(user, await loadPlan(db, user.plan));
+    return toUserDTO(withAdminAllowlist(user, config.ADMIN_EMAILS), e);
   }
 
   async function startSession(res: Response, userId: string) {

@@ -1,9 +1,9 @@
 import type { PlanDTO } from '@btv/shared';
 import { PageShell } from '../components/Layout';
 import { ErrorState, InlineError, Spinner } from '../components/feedback';
-import { StatusBadge } from '../components/subscription';
+import { PlanIncludes, StatusBadge } from '../components/subscription';
 import { errorMessage } from '../lib/api';
-import { FEATURE_LIST, formatDate, formatPrice, planLimitLines, pluralDays } from '../lib/format';
+import { formatDate, formatPrice, pluralDays } from '../lib/format';
 import {
   useCancelPlanRequest,
   useEntitlements,
@@ -75,30 +75,9 @@ function PlanCard({ plan }: { plan: PlanDTO }) {
       </p>
       {plan.description && <p className="mt-2 text-sm text-slate-400">{plan.description}</p>}
 
-      <ul className="mt-4 space-y-1.5 text-sm">
-        {planLimitLines(plan).map((line) => (
-          <li key={line} className="flex gap-2">
-            <span className="text-emerald-300" aria-hidden="true">
-              ✓
-            </span>
-            {line}
-          </li>
-        ))}
-        {FEATURE_LIST.map((f) => {
-          const on = plan.features.includes(f.key);
-          return (
-            <li key={f.key} className={`flex gap-2 ${on ? '' : 'text-slate-500'}`}>
-              <span className={on ? 'text-emerald-300' : 'text-slate-600'} aria-hidden="true">
-                {on ? '✓' : '–'}
-              </span>
-              <span>
-                {f.label}
-                {!on && <span className="sr-only"> (not included)</span>}
-              </span>
-            </li>
-          );
-        })}
-      </ul>
+      <div className="mt-4">
+        <PlanIncludes plan={plan} />
+      </div>
 
       <div className="mt-auto pt-5">
         {isCurrent ? (

@@ -2,6 +2,7 @@ import type { NextFunction, Request, RequestHandler, Response } from 'express';
 import rateLimit, { type Options } from 'express-rate-limit';
 import { CSRF_HEADER, CSRF_HEADER_VALUE, PLAN_FEATURE_LABELS, type PlanFeature } from '@btv/shared';
 import type { Database } from '@btv/core';
+import { withAdminAllowlist } from './auth/admins.js';
 import { findSessionUser, SESSION_COOKIE, type AuthUser } from './auth/sessions.js';
 import {
   errorBody,
@@ -37,13 +38,16 @@ export function ah(
  * EXTENSION POINT (mobile app): also accept `Authorization: Bearer <token>` backed by the same
  * hashed `sessions` table; bearer requests are not subject to cookie CSRF.
  */
-export function sessionMiddleware(db: Database): RequestHandler {
+export function sessionMiddleware(
+  db: Database,
+  adminEmails: readonly string[] = [],
+): RequestHandler {
   return ah(async (req, _res, next) => {
     const token: unknown = req.cookies?.[SESSION_COOKIE];
     if (typeof token === 'string' && token) {
       const found = await findSessionUser(db, token);
       if (found) {
-        req.user = found.user;
+        req.user = withAdminAllowlist(found.user, adminEmails);
         req.entitlements = resolveEntitlements(found.user, found.plan);
         req.sessionId = found.sessionId;
       }

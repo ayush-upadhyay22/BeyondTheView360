@@ -11,6 +11,7 @@ import {
   toPlanDTO,
   toUserDTO,
 } from '../services/subscription.js';
+import { withAdminAllowlist } from '../auth/admins.js';
 import { parse } from '../validate.js';
 import type { AppDeps } from '../deps.js';
 
@@ -38,14 +39,15 @@ export function plansRouter({ db }: AppDeps): Router {
  * webhook set `plan`, `subscriptionStatus` and `currentPeriodEndsAt`.
  */
 export function subscriptionRouter(deps: AppDeps): Router {
-  const { db } = deps;
+  const { db, config } = deps;
   const router = Router();
   router.use(requireAuth);
 
   async function respond(userId: string, res: Response, status = 200) {
     const [user] = await db.select().from(users).where(eq(users.id, userId)).limit(1);
     if (!user) throw notFound('User');
-    const dto = toUserDTO(user, resolveEntitlements(user, await loadPlan(db, user.plan)));
+    const e = resolveEntitlements(user, await loadPlan(db, user.plan));
+    const dto = toUserDTO(withAdminAllowlist(user, config.ADMIN_EMAILS), e);
     res.status(status).json({ user: dto });
   }
 

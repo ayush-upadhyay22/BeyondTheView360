@@ -37,6 +37,19 @@ export const apiEnvSchema = baseEnvSchema
     SESSION_TTL_DAYS: envInt(30, 1, 365),
     /** Length of the free trial every new account gets. */
     TRIAL_DAYS: envInt(DEFAULT_TRIAL_DAYS, 1, 365),
+    /**
+     * Comma-separated emails allowed into the admin area. When set, an account must be on this
+     * list *and* have the admin role; when empty, the role alone decides (local development).
+     */
+    ADMIN_EMAILS: z
+      .string()
+      .default('')
+      .transform((s) =>
+        s
+          .split(',')
+          .map((e) => e.trim().toLowerCase())
+          .filter(Boolean),
+      ),
     COOKIE_SECURE: envOptionalString,
     UPLOAD_URL_TTL_SECONDS: envInt(900, 60, 3600),
     JSON_BODY_LIMIT: z.string().default('100kb'),

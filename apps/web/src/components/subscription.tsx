@@ -1,7 +1,7 @@
 import { Link } from 'react-router-dom';
 import type { ReactNode } from 'react';
-import type { SubscriptionStatus } from '@btv/shared';
-import { pluralDays } from '../lib/format';
+import type { PlanDTO, SubscriptionStatus } from '@btv/shared';
+import { FEATURE_LIST, planLimitLines, pluralDays } from '../lib/format';
 import { useEntitlements } from '../lib/subscription';
 
 const STATUS_STYLE: Record<SubscriptionStatus, string> = {
@@ -25,6 +25,36 @@ export function StatusBadge({ status }: { status: SubscriptionStatus }) {
     >
       {STATUS_LABEL[status]}
     </span>
+  );
+}
+
+/** What a plan includes: its limits, then every feature with a tick or a dash. */
+export function PlanIncludes({ plan }: { plan: PlanDTO }) {
+  return (
+    <ul className="space-y-1.5 text-sm">
+      {planLimitLines(plan).map((line) => (
+        <li key={line} className="flex gap-2">
+          <span className="text-emerald-300" aria-hidden="true">
+            ✓
+          </span>
+          {line}
+        </li>
+      ))}
+      {FEATURE_LIST.map((f) => {
+        const on = plan.features.includes(f.key);
+        return (
+          <li key={f.key} className={`flex gap-2 ${on ? '' : 'text-slate-500'}`}>
+            <span className={on ? 'text-emerald-300' : 'text-slate-600'} aria-hidden="true">
+              {on ? '✓' : '–'}
+            </span>
+            <span>
+              {f.label}
+              {!on && <span className="sr-only"> (not included)</span>}
+            </span>
+          </li>
+        );
+      })}
+    </ul>
   );
 }
 

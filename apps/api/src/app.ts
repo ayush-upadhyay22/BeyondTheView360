@@ -69,8 +69,7 @@ export function createApp(deps: AppDeps): Express {
   if (deps.spa) allowedOrigins.add(config.WEB_ORIGIN);
   app.use(
     cors({
-      origin: (origin, cb) =>
-        cb(null, !origin || allowedOrigins.has(origin) || Boolean(deps.spa)),
+      origin: (origin, cb) => cb(null, !origin || allowedOrigins.has(origin) || Boolean(deps.spa)),
       credentials: true,
       methods: ['GET', 'POST', 'PATCH', 'PUT', 'DELETE'],
       allowedHeaders: ['content-type', CSRF_HEADER],
@@ -105,7 +104,7 @@ export function createApp(deps: AppDeps): Express {
     api.use(databaseStorageRouter(deps.storage as DatabaseStorageDriver));
   }
 
-  api.use(sessionMiddleware(deps.db));
+  api.use(sessionMiddleware(deps.db, deps.config.ADMIN_EMAILS));
   api.use(csrfProtection(config));
 
   api.use('/auth', authRouter(deps));
@@ -135,7 +134,11 @@ export function createApp(deps: AppDeps): Express {
   return app;
 }
 
-function spaHeaders(frameAncestors: string[], mediaOrigins: string[], embeddable: boolean): RequestHandler {
+function spaHeaders(
+  frameAncestors: string[],
+  mediaOrigins: string[],
+  embeddable: boolean,
+): RequestHandler {
   return helmet({
     contentSecurityPolicy: {
       useDefaults: false,

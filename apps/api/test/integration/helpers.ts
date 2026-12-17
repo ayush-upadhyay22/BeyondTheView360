@@ -164,13 +164,19 @@ export async function waitForScene(
  * in-memory storage and a queue that does nothing. `TEST_DB_POOL_MAX` lets single-connection
  * Postgres stand-ins work.
  */
-export async function bootLight() {
+export async function bootLight(opts: { env?: Record<string, string>; reuseDb?: Database } = {}) {
   loadEnvFiles(resolve(here, '../..'));
-  const config = loadApiConfig({ ...process.env, RATE_LIMIT_ENABLED: 'false', LOG_LEVEL: 'error' });
-  const logger = createLogger({ name: 'itest', level: 'fatal' });
-  const dbHandle = createDb(config.DATABASE_URL, {
-    max: Number(process.env.TEST_DB_POOL_MAX ?? 10),
+  const config = loadApiConfig({
+    ...process.env,
+    ...opts.env,
+    RATE_LIMIT_ENABLED: 'false',
+    LOG_LEVEL: 'error',
   });
+  const logger = createLogger({ name: 'itest', level: 'fatal' });
+  // `reuseDb` lets a test boot a second app (with other settings) on the same connection pool.
+  const dbHandle = opts.reuseDb
+    ? { db: opts.reuseDb, close: async () => undefined }
+    : createDb(config.DATABASE_URL, { max: Number(process.env.TEST_DB_POOL_MAX ?? 10) });
   await dbHandle.db.execute(sql`select 1`);
   const app = createApp({
     config,

@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom';
 import { BRAND } from '../config';
 import { PageShell } from '../components/Layout';
+import { Pricing } from '../components/Pricing';
 import { CompassIcon, GogglesIcon, ImagesIcon, LinkIcon, UploadIcon } from '../components/icons';
 import { useMe } from '../lib/auth';
 
@@ -56,6 +57,9 @@ export function Landing() {
             <Link to="/demo" className="btn-secondary px-6 py-3 text-base">
               Try the live viewer
             </Link>
+            <a href="#pricing" className="btn-ghost px-6 py-3 text-base">
+              See pricing
+            </a>
           </div>
         </div>
       </section>
@@ -71,6 +75,8 @@ export function Landing() {
           </article>
         ))}
       </section>
+
+      <Pricing />
 
       <footer className="border-t border-ink-800 py-8 text-center text-xs text-slate-500">
         © {new Date().getFullYear()} {BRAND.name}

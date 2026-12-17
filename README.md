@@ -159,49 +159,50 @@ canvas. Small photos are upscaled to 2048 px wide. Portraits are rejected.
 Each app reads its own environment (`apps/<app>/.env`, falling back to `.env.example` in
 development). Production must provide real values via the environment.
 
-| Variable                                    | Used by              | Default (dev)             | Description                                                                               |
-| ------------------------------------------- | -------------------- | ------------------------- | ----------------------------------------------------------------------------------------- |
-| `NODE_ENV`                                  | api, worker          | `development`             | `production` enables secure cookies and disables `.env.example` fallback                  |
-| `LOG_LEVEL`                                 | api, worker          | `info`                    | pino level                                                                                |
-| `PORT`                                      | api                  | `4000`                    | API port                                                                                  |
-| `DATABASE_URL`                              | api, worker          | local Postgres            | Postgres connection string                                                                |
-| `REDIS_URL`                                 | api, worker          | `redis://localhost:6379`  | Redis for BullMQ (use `noeviction`)                                                       |
-| `QUEUE_PREFIX`                              | api, worker          | `btv`                     | BullMQ key namespace; must match between API and worker                                   |
-| `CORS_ORIGINS`                              | api                  | `http://localhost:5173,…` | Browser origins allowed to call the API with credentials                                  |
-| `WEB_ORIGIN`                                | api                  | `http://localhost:5173`   | Public origin of the web app                                                              |
-| `AWS_APP_URL` / `EB_PUBLIC_URL`             | host                 | empty                     | Optional; when set, fills `WEB_ORIGIN` / `CORS_ORIGINS` on AWS if those are unset         |
-| `TRUST_PROXY`                               | api                  | `0`                       | Number of proxies in front of the API (client IPs for rate limiting)                      |
-| `SESSION_TTL_DAYS`                          | api                  | `30`                      | Session lifetime                                                                          |
-| `COOKIE_SECURE`                             | api                  | `false` (`true` in prod)  | `Secure` flag on the session cookie                                                       |
-| `JSON_BODY_LIMIT`                           | api                  | `100kb`                   | Max JSON body size                                                                        |
-| `RATE_LIMIT_ENABLED`                        | api                  | `true`                    | Disable only for tests                                                                    |
-| `STORAGE_DRIVER`                            | api, worker          | `s3`                      | `s3` or `database` (keep images in Postgres; no MinIO/S3 needed)                          |
-| `STORAGE_SECRET`                            | api, worker          | —                         | HMAC secret for database-driver uploads; required when `STORAGE_DRIVER=database`          |
-| `QUEUE_DRIVER`                              | api                  | `redis`                   | `inline` processes panoramas inside the API (free one-process host; no Redis)             |
-| `S3_BUCKET`                                 | api, worker          | `btv-media`               | Bucket name (private)                                                                     |
-| `S3_REGION`                                 | api, worker          | `us-east-1`               | Region                                                                                    |
-| `S3_ENDPOINT`                               | api, worker          | `http://localhost:9000`   | Custom endpoint (MinIO); **empty for AWS S3**                                             |
-| `S3_PUBLIC_ENDPOINT`                        | api                  | = `S3_ENDPOINT`           | Endpoint as seen by browsers, if different                                                |
-| `S3_FORCE_PATH_STYLE`                       | api, worker          | `true`                    | Path-style URLs (MinIO); `false` for AWS                                                  |
-| `S3_ACCESS_KEY_ID` / `S3_SECRET_ACCESS_KEY` | api, worker          | MinIO dev keys            | **Empty in production** to use the IAM role                                               |
-| `PUBLIC_BASE_URL`                           | api                  | empty                     | CDN origin for `processed/` objects; when set, images use CDN URLs instead of signed URLs |
-| `SIGNED_URL_TTL_SECONDS`                    | api                  | `3600`                    | Lifetime of signed image URLs                                                             |
-| `UPLOAD_URL_TTL_SECONDS`                    | api                  | `900`                     | Lifetime of presigned upload forms                                                        |
-| `TRIAL_DAYS`                                | api                  | `7`                       | Length of the free trial given to new signups (1–365). Plan limits live in the database   |
-| `JOB_ATTEMPTS` / `JOB_BACKOFF_MS`           | api, worker          | `3` / `5000`              | Retry policy (exponential backoff)                                                        |
-| `WORKER_CONCURRENCY`                        | worker               | `2`                       | Jobs processed in parallel per worker                                                     |
-| `MAX_INPUT_PIXELS`                          | worker               | `268435456`               | Decompression-bomb guard (width × height)                                                 |
-| `STUCK_SCENE_MINUTES`                       | worker               | `15`                      | Re-enqueue scenes stuck in `queued`/`processing`                                          |
-| `SWEEP_INTERVAL_SECONDS`                    | worker               | `60`                      | How often the sweeper runs                                                                |
-| `PENDING_UPLOAD_TTL_HOURS`                  | worker               | `24`                      | Delete uploads that were presigned but never completed                                    |
-| `VITE_API_BASE_URL`                         | web (build)          | `/api`                    | API base URL baked into the SPA                                                           |
-| `VITE_API_PROXY_TARGET`                     | web (dev)            | `http://localhost:4000`   | Vite dev proxy target                                                                     |
-| `WEB_PORT`                                  | web (prod server)    | `8080`                    | Port of `apps/web/server/serve.ts`                                                        |
-| `API_PROXY_TARGET`                          | web (prod server)    | empty                     | Optional `/api` reverse proxy target                                                      |
-| `CSP_MEDIA_ORIGINS`                         | web (prod server)    | `http://localhost:9000`   | S3/CDN origins added to the CSP                                                           |
-| `EMBED_FRAME_ANCESTORS`                     | web (prod server)    | `*`                       | Who may iframe `/embed/*`                                                                 |
-| `DEMO_EMAIL` / `DEMO_PASSWORD`              | seed, samples:upload | demo account              | Override the demo credentials                                                             |
-| `API_URL` / `WEB_URL`                       | samples:upload       | `localhost`               | Target API / printed links                                                                |
+| Variable                                    | Used by              | Default (dev)             | Description                                                                                 |
+| ------------------------------------------- | -------------------- | ------------------------- | ------------------------------------------------------------------------------------------- |
+| `NODE_ENV`                                  | api, worker          | `development`             | `production` enables secure cookies and disables `.env.example` fallback                    |
+| `LOG_LEVEL`                                 | api, worker          | `info`                    | pino level                                                                                  |
+| `PORT`                                      | api                  | `4000`                    | API port                                                                                    |
+| `DATABASE_URL`                              | api, worker          | local Postgres            | Postgres connection string                                                                  |
+| `REDIS_URL`                                 | api, worker          | `redis://localhost:6379`  | Redis for BullMQ (use `noeviction`)                                                         |
+| `QUEUE_PREFIX`                              | api, worker          | `btv`                     | BullMQ key namespace; must match between API and worker                                     |
+| `CORS_ORIGINS`                              | api                  | `http://localhost:5173,…` | Browser origins allowed to call the API with credentials                                    |
+| `WEB_ORIGIN`                                | api                  | `http://localhost:5173`   | Public origin of the web app                                                                |
+| `AWS_APP_URL` / `EB_PUBLIC_URL`             | host                 | empty                     | Optional; when set, fills `WEB_ORIGIN` / `CORS_ORIGINS` on AWS if those are unset           |
+| `TRUST_PROXY`                               | api                  | `0`                       | Number of proxies in front of the API (client IPs for rate limiting)                        |
+| `SESSION_TTL_DAYS`                          | api                  | `30`                      | Session lifetime                                                                            |
+| `COOKIE_SECURE`                             | api                  | `false` (`true` in prod)  | `Secure` flag on the session cookie                                                         |
+| `JSON_BODY_LIMIT`                           | api                  | `100kb`                   | Max JSON body size                                                                          |
+| `RATE_LIMIT_ENABLED`                        | api                  | `true`                    | Disable only for tests                                                                      |
+| `STORAGE_DRIVER`                            | api, worker          | `s3`                      | `s3` or `database` (keep images in Postgres; no MinIO/S3 needed)                            |
+| `STORAGE_SECRET`                            | api, worker          | —                         | HMAC secret for database-driver uploads; required when `STORAGE_DRIVER=database`            |
+| `QUEUE_DRIVER`                              | api                  | `redis`                   | `inline` processes panoramas inside the API (free one-process host; no Redis)               |
+| `S3_BUCKET`                                 | api, worker          | `btv-media`               | Bucket name (private)                                                                       |
+| `S3_REGION`                                 | api, worker          | `us-east-1`               | Region                                                                                      |
+| `S3_ENDPOINT`                               | api, worker          | `http://localhost:9000`   | Custom endpoint (MinIO); **empty for AWS S3**                                               |
+| `S3_PUBLIC_ENDPOINT`                        | api                  | = `S3_ENDPOINT`           | Endpoint as seen by browsers, if different                                                  |
+| `S3_FORCE_PATH_STYLE`                       | api, worker          | `true`                    | Path-style URLs (MinIO); `false` for AWS                                                    |
+| `S3_ACCESS_KEY_ID` / `S3_SECRET_ACCESS_KEY` | api, worker          | MinIO dev keys            | **Empty in production** to use the IAM role                                                 |
+| `PUBLIC_BASE_URL`                           | api                  | empty                     | CDN origin for `processed/` objects; when set, images use CDN URLs instead of signed URLs   |
+| `SIGNED_URL_TTL_SECONDS`                    | api                  | `3600`                    | Lifetime of signed image URLs                                                               |
+| `UPLOAD_URL_TTL_SECONDS`                    | api                  | `900`                     | Lifetime of presigned upload forms                                                          |
+| `TRIAL_DAYS`                                | api                  | `7`                       | Length of the free trial given to new signups (1–365). Plan limits live in the database     |
+| `ADMIN_EMAILS`                              | api                  | empty                     | Comma-separated emails allowed into `/admin`. When set, only these admins can sign in there |
+| `JOB_ATTEMPTS` / `JOB_BACKOFF_MS`           | api, worker          | `3` / `5000`              | Retry policy (exponential backoff)                                                          |
+| `WORKER_CONCURRENCY`                        | worker               | `2`                       | Jobs processed in parallel per worker                                                       |
+| `MAX_INPUT_PIXELS`                          | worker               | `268435456`               | Decompression-bomb guard (width × height)                                                   |
+| `STUCK_SCENE_MINUTES`                       | worker               | `15`                      | Re-enqueue scenes stuck in `queued`/`processing`                                            |
+| `SWEEP_INTERVAL_SECONDS`                    | worker               | `60`                      | How often the sweeper runs                                                                  |
+| `PENDING_UPLOAD_TTL_HOURS`                  | worker               | `24`                      | Delete uploads that were presigned but never completed                                      |
+| `VITE_API_BASE_URL`                         | web (build)          | `/api`                    | API base URL baked into the SPA                                                             |
+| `VITE_API_PROXY_TARGET`                     | web (dev)            | `http://localhost:4000`   | Vite dev proxy target                                                                       |
+| `WEB_PORT`                                  | web (prod server)    | `8080`                    | Port of `apps/web/server/serve.ts`                                                          |
+| `API_PROXY_TARGET`                          | web (prod server)    | empty                     | Optional `/api` reverse proxy target                                                        |
+| `CSP_MEDIA_ORIGINS`                         | web (prod server)    | `http://localhost:9000`   | S3/CDN origins added to the CSP                                                             |
+| `EMBED_FRAME_ANCESTORS`                     | web (prod server)    | `*`                       | Who may iframe `/embed/*`                                                                   |
+| `DEMO_EMAIL` / `DEMO_PASSWORD`              | seed, samples:upload | demo account              | Override the demo credentials                                                               |
+| `API_URL` / `WEB_URL`                       | samples:upload       | `localhost`               | Target API / printed links                                                                  |
 
 ## Project layout
 
@@ -423,7 +424,7 @@ are logged (pino redacts cookies, auth headers, passwords and credentials).
   return 404.
 - **Existing users** are migrated to the `free` plan with an `active` status, so nobody is locked out.
 - **Admin access** is granted only from the command line: `npm run admin:grant -- you@example.com`,
-  then sign in at `/admin/login` (the same accounts and session as the normal login; non-admin accounts are turned away). The dashboard has Overview (users by status/plan, total tours, images and storage), Users & subscriptions (plan, status, dates, tours, images and storage per user, sortable) and Plans. Every admin change is recorded in
+  (add `--create` with `ADMIN_PASSWORD` set to create the account too, and set `ADMIN_EMAILS` to lock the admin area to specific emails), then sign in at `/admin/login` (the same accounts and session as the normal login; non-admin accounts are turned away). The dashboard has Overview (users by status/plan, total tours, images and storage), Users & subscriptions (plan, status, dates, tours, images and storage per user, sortable) and Plans. Every admin change is recorded in
   `subscription_events` and shown in the user's history.
 
 ## Roadmap
