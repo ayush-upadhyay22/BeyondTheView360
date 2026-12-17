@@ -2,8 +2,13 @@ import { z } from 'zod';
 import {
   ALLOWED_UPLOAD_TYPES,
   MAX_FOV,
+  MAX_UPLOAD_BYTES,
   MIN_FOV,
+  MIN_UPLOAD_BYTES,
+  PLAN_FEATURES,
+  SUBSCRIPTION_STATUSES,
   TOUR_VISIBILITIES,
+  USER_ROLES,
   normalizeUploadContentType,
 } from './constants.js';
 
@@ -169,6 +174,80 @@ export const updateHotspotSchema = z
 export const uuidParamSchema = z.object({ id: uuid });
 export const shareIdParamSchema = z.object({ shareId: z.string().regex(/^[A-Za-z0-9_-]{6,32}$/) });
 
+// ---- Plans, subscriptions and the admin dashboard ----
+
+export const planKeySchema = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .regex(
+    /^[a-z][a-z0-9_-]{1,31}$/,
+    'Use 2–32 lowercase letters, digits, "-" or "_", starting with a letter',
+  );
+
+export const planLimitsSchema = z
+  .object({
+    maxTours: z.number().int().min(1).max(100_000),
+    maxScenesPerTour: z.number().int().min(1).max(10_000),
+    maxUploadBytes: z.number().int().min(MIN_UPLOAD_BYTES).max(MAX_UPLOAD_BYTES),
+  })
+  .strict();
+
+const planFieldsSchema = z.object({
+  name: z.string().trim().min(1).max(60),
+  description: z.string().trim().max(300).default(''),
+  priceMonthlyCents: z.number().int().min(0).max(100_000_00).default(0),
+  currency: z
+    .string()
+    .trim()
+    .toUpperCase()
+    .regex(/^[A-Z]{3}$/, 'Use a 3-letter currency code')
+    .default('USD'),
+  limits: planLimitsSchema,
+  features: z
+    .array(z.enum(PLAN_FEATURES))
+    .max(PLAN_FEATURES.length)
+    .transform((list) => [...new Set(list)]),
+  /** Shown on the Plans page and selectable by users. Hidden plans can still be assigned by an admin. */
+  isPublic: z.boolean().default(false),
+  sortOrder: z.number().int().min(0).max(1000).default(100),
+});
+
+export const createPlanSchema = planFieldsSchema.extend({ key: planKeySchema }).strict();
+export const updatePlanSchema = planFieldsSchema.partial().strict();
+export const planKeyParamSchema = z.object({ key: planKeySchema });
+
+export const requestPlanSchema = z.object({ plan: planKeySchema }).strict();
+
+const isoDate = z.string().datetime({ offset: true });
+
+/** Everything an admin can change on a user. At least one field is required. */
+export const adminUpdateUserSchema = z
+  .object({
+    plan: planKeySchema,
+    status: z.enum(SUBSCRIPTION_STATUSES),
+    trialEndsAt: isoDate.nullable(),
+    currentPeriodEndsAt: isoDate.nullable(),
+    /** Starts the trial over on the trial plan: ends N days from now (or from its end, if later). */
+    extendTrialDays: z.number().int().min(1).max(365),
+    role: z.enum(USER_ROLES),
+    /** Dismiss a pending plan request without granting it. */
+    clearRequest: z.literal(true),
+  })
+  .partial()
+  .strict()
+  .refine((v) => Object.keys(v).length > 0, { message: 'Nothing to update' });
+
+export const adminUserListQuerySchema = z.object({
+  query: z.string().trim().max(100).optional(),
+  plan: planKeySchema.optional(),
+  status: z.enum(SUBSCRIPTION_STATUSES).optional(),
+  requested: z.literal('1').optional(),
+  page: z.coerce.number().int().min(1).max(100_000).default(1),
+  pageSize: z.coerce.number().int().min(1).max(100).default(25),
+  sort: z.enum(['created', 'email', 'trialEnds', 'tours', 'scenes', 'storage']).default('created'),
+});
+
 export type SignupInput = z.infer<typeof signupSchema>;
 export type LoginInput = z.infer<typeof loginSchema>;
 export type CreateTourInput = z.infer<typeof createTourSchema>;
@@ -179,3 +258,8 @@ export type ReorderScenesInput = z.infer<typeof reorderScenesSchema>;
 export type CreateHotspotInput = z.input<typeof hotspotUnion>;
 export type LinkInOrderInput = z.input<typeof linkInOrderSchema>;
 export type UpdateHotspotInput = z.infer<typeof updateHotspotSchema>;
+
+export type CreatePlanInput = z.input<typeof createPlanSchema>;
+export type UpdatePlanInput = z.input<typeof updatePlanSchema>;
+export type AdminUpdateUserInput = z.input<typeof adminUpdateUserSchema>;
+export type AdminUserListQuery = z.input<typeof adminUserListQuerySchema>;

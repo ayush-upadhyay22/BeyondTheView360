@@ -28,7 +28,9 @@ import {
   MapIcon,
 } from '../components/icons';
 import { ApiError, errorMessage } from '../lib/api';
+import { SubscriptionBanner, UpgradeNote } from '../components/subscription';
 import { useMe } from '../lib/auth';
+import { useEntitlements } from '../lib/subscription';
 import {
   isBusy,
   useCreateHotspot,
@@ -126,6 +128,7 @@ function ToolButton({
 export default function TourEditor() {
   const { tourId = '' } = useParams();
   const me = useMe();
+  const { can, canEdit } = useEntitlements();
   const tourQuery = useTour(tourId);
   const updateTour = useUpdateTour(tourId);
   const updateScene = useUpdateScene(tourId);
@@ -383,15 +386,20 @@ export default function TourEditor() {
           </button>
         </div>
       </header>
+      <SubscriptionBanner />
 
       <div className="grid min-h-0 flex-1 lg:grid-cols-[16rem_minmax(0,1fr)_17rem] xl:grid-cols-[19rem_minmax(0,1fr)_20rem]">
         {/* Scenes */}
         <aside className="space-y-4 overflow-y-auto border-ink-700 p-4 lg:border-r">
-          <Uploader
-            tourId={tourId}
-            maxBytes={limits?.maxUploadBytes ?? 0}
-            remaining={remainingScenes}
-          />
+          {canEdit ? (
+            <Uploader
+              tourId={tourId}
+              maxBytes={limits?.maxUploadBytes ?? 0}
+              remaining={remainingScenes}
+            />
+          ) : (
+            <UpgradeNote>This tour is read-only until you choose a plan.</UpgradeNote>
+          )}
           <div className="flex items-baseline justify-between">
             <h2 className="text-sm font-semibold">Scenes</h2>
             <span className="text-xs text-slate-500">
@@ -415,7 +423,7 @@ export default function TourEditor() {
             }}
             onRetry={(id) => retryScene.mutate(id)}
           />
-          {reordered && scenes.length > 1 && (
+          {reordered && scenes.length > 1 && can('autoLinking') && (
             <div
               className="rounded-xl border border-brand-400/40 bg-brand-500/10 p-3 text-xs text-slate-200"
               role="status"
@@ -440,7 +448,7 @@ export default function TourEditor() {
               </div>
             </div>
           )}
-          {scenes.length > 1 && (
+          {scenes.length > 1 && can('autoLinking') && (
             <button
               type="button"
               className="btn-secondary w-full justify-center text-sm"
@@ -730,7 +738,11 @@ export default function TourEditor() {
       </Dialog>
 
       <Dialog open={planOpen} onClose={() => setPlanOpen(false)} title="Floor plan" wide>
-        <FloorPlanEditor tour={tour} onDone={(msg) => setToast(msg)} />
+        {can('floorPlan') ? (
+          <FloorPlanEditor tour={tour} onDone={(msg) => setToast(msg)} />
+        ) : (
+          <UpgradeNote>Floor plans are not included in your plan.</UpgradeNote>
+        )}
       </Dialog>
 
       <Dialog open={sharing} onClose={() => setSharing(false)} title="Share tour" wide>

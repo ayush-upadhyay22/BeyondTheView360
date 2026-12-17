@@ -8,6 +8,7 @@ import { EmptyState, ErrorState, InlineError } from '../components/feedback';
 import { EyeIcon, ImagesIcon, LinkIcon, PlusIcon, TrashIcon } from '../components/icons';
 import { errorMessage } from '../lib/api';
 import { useMe } from '../lib/auth';
+import { useEntitlements } from '../lib/subscription';
 import { useCreateTour, useDeleteTour, useTours } from '../lib/queries';
 
 const VISIBILITY_STYLE: Record<TourVisibility, string> = {
@@ -30,7 +31,9 @@ function CreateTourForm({ used, max }: { used: number; max: number }) {
   const [title, setTitle] = useState('');
   const create = useCreateTour();
   const navigate = useNavigate();
+  const { canEdit } = useEntitlements();
   const atLimit = max > 0 && used >= max;
+  const blocked = atLimit || !canEdit;
 
   function submit(e: FormEvent) {
     e.preventDefault();
@@ -52,23 +55,31 @@ function CreateTourForm({ used, max }: { used: number; max: number }) {
           maxLength={120}
           value={title}
           onChange={(e) => setTitle(e.target.value)}
-          disabled={atLimit}
+          disabled={blocked}
         />
       </div>
       <button
         type="submit"
         className="btn-primary"
-        disabled={atLimit || !title.trim() || create.isPending}
+        disabled={blocked || !title.trim() || create.isPending}
       >
         <PlusIcon size={16} />
         {create.isPending ? 'Creating…' : 'Create tour'}
       </button>
       <div className="text-xs text-slate-500 sm:w-40 sm:text-right">
         {used} of {max} tours used
-        {!atLimit && !title.trim() && (
+        {canEdit && !atLimit && !title.trim() && (
           <span className="block text-slate-400">Type a name to enable the button</span>
         )}
-        {atLimit && <span className="block text-amber-300">Plan limit reached</span>}
+        {canEdit && atLimit && (
+          <span className="block text-amber-300">
+            Plan limit reached ·{' '}
+            <Link to="/app/plans" className="underline">
+              upgrade
+            </Link>
+          </span>
+        )}
+        {!canEdit && <span className="block text-amber-300">Choose a plan to create tours</span>}
       </div>
       {create.isError && (
         <div className="sm:basis-full">

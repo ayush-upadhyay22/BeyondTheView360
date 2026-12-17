@@ -9,7 +9,7 @@ import { NoScenes, TourUnavailable } from './PublicTour';
 /** Chrome-less page meant to live inside an <iframe> on other sites. */
 export default function EmbedTour() {
   const { shareId = '' } = useParams();
-  const query = usePublicTour(shareId);
+  const query = usePublicTour(shareId, true);
   const tour = query.data;
   const view = useViewerParams(tour);
   useDocumentTitle(tour?.title);

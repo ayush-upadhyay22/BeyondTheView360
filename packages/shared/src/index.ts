@@ -7,3 +7,4 @@ export * from './walk.js';
 export * from './floorplan.js';
 export * from './viewerParams.js';
 export * from './chain.js';
+export * from './subscription.js';

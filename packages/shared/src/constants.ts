@@ -85,3 +85,43 @@ export const CSRF_HEADER_VALUE = '1';
 export const DEFAULT_FOV = 75;
 export const MIN_FOV = 30;
 export const MAX_FOV = 100;
+
+/** Roles: `admin` can open the admin dashboard (granted with `npm run admin:grant`). */
+export const USER_ROLES = ['user', 'admin'] as const;
+export type UserRole = (typeof USER_ROLES)[number];
+
+/**
+ * Stored subscription state. What the user actually gets is the *effective* status, which also
+ * looks at the dates (see `effectiveStatus` in subscription.ts): a trial or paid period that
+ * has run out counts as `expired` without anything having to flip the column.
+ */
+export const SUBSCRIPTION_STATUSES = ['trialing', 'active', 'expired', 'suspended'] as const;
+export type SubscriptionStatus = (typeof SUBSCRIPTION_STATUSES)[number];
+
+/** Capabilities a plan can switch on or off. Numeric limits live in `PlanLimits`. */
+export const PLAN_FEATURES = ['floorPlan', 'embedding', 'analytics', 'autoLinking'] as const;
+export type PlanFeature = (typeof PLAN_FEATURES)[number];
+
+export const PLAN_FEATURE_LABELS: Record<PlanFeature, { label: string; description: string }> = {
+  floorPlan: {
+    label: 'Floor plans',
+    description: 'Upload a floor plan, pin scenes on it and show the mini-map.',
+  },
+  embedding: {
+    label: 'Embedding',
+    description: 'Embed tours on other websites with an iframe.',
+  },
+  analytics: { label: 'View analytics', description: 'Daily view charts for each tour.' },
+  autoLinking: {
+    label: 'Auto-linking',
+    description: 'Link all scenes in order and link nearby scenes from the floor plan.',
+  },
+};
+
+/** Plan every new account starts on, for TRIAL_DAYS days. */
+export const TRIAL_PLAN_KEY = 'trial';
+export const DEFAULT_TRIAL_DAYS = 7;
+
+export const MIN_UPLOAD_BYTES = 1024 * 1024;
+/** Hard ceiling of the upload pipeline (multer + nginx), whatever a plan says. */
+export const MAX_UPLOAD_BYTES = 25 * 1024 * 1024;

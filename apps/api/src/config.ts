@@ -10,6 +10,7 @@ import {
   queueEnvSchema,
   storageEnvSchema,
 } from '@btv/core';
+import { DEFAULT_TRIAL_DAYS } from '@btv/shared';
 
 const originList = z
   .string()
@@ -34,6 +35,8 @@ export const apiEnvSchema = baseEnvSchema
       .transform((s) => s.replace(/\/+$/, '')),
     TRUST_PROXY: envInt(0, 0, 10),
     SESSION_TTL_DAYS: envInt(30, 1, 365),
+    /** Length of the free trial every new account gets. */
+    TRIAL_DAYS: envInt(DEFAULT_TRIAL_DAYS, 1, 365),
     COOKIE_SECURE: envOptionalString,
     UPLOAD_URL_TTL_SECONDS: envInt(900, 60, 3600),
     JSON_BODY_LIMIT: z.string().default('100kb'),

@@ -24,7 +24,6 @@ import {
   allSceneKeys,
   hotspots,
   isFloorPlanKeyOf,
-  limitsForPlan,
   linkInOrder,
   lockTour,
   randomId,
@@ -35,7 +34,14 @@ import {
   type SceneRow,
 } from '@btv/core';
 import { badRequest, conflict, HttpError, limitReached } from '../errors.js';
-import { ah, currentUser, requireAuth } from '../middleware.js';
+import {
+  ah,
+  currentEntitlements,
+  currentUser,
+  requireAuth,
+  requireFeature,
+  requireWriteAccess,
+} from '../middleware.js';
 import { loadOwnedTour } from '../services/access.js';
 import { tourSummaryToDTO, tourToDTO } from '../services/dto.js';
 import { parse } from '../validate.js';
@@ -51,6 +57,7 @@ export function toursRouter(deps: AppDeps): Router {
   const { db, storage, logger } = deps;
   const router = Router();
   router.use(requireAuth);
+  router.use(requireWriteAccess);
 
   router.get(
     '/',
@@ -88,7 +95,7 @@ export function toursRouter(deps: AppDeps): Router {
     ah(async (req, res) => {
       const user = currentUser(req);
       const input = parse(createTourSchema, req.body);
-      const limits = limitsForPlan(user.plan);
+      const limits = currentEntitlements(req).limits;
       const [existing] = await db
         .select({ n: count() })
         .from(tours)
@@ -186,6 +193,7 @@ export function toursRouter(deps: AppDeps): Router {
   /** Adds missing next/back arrows in scene order (`rebuild` also drops arrows that break it). */
   router.post(
     '/:id/link-in-order',
+    requireFeature('autoLinking'),
     ah(async (req, res) => {
       const { id } = parse(uuidParamSchema, req.params);
       const { mode } = parse(linkInOrderSchema, req.body ?? {});
@@ -203,6 +211,8 @@ export function toursRouter(deps: AppDeps): Router {
   /** Links every pinned scene to its nearest pinned neighbours, aimed by floor-plan bearing. */
   router.post(
     '/:id/auto-link-nearby',
+    requireFeature('floorPlan'),
+    requireFeature('autoLinking'),
     ah(async (req, res) => {
       const { id } = parse(uuidParamSchema, req.params);
       const { neighbors } = parse(autoLinkNearbySchema, req.body ?? {});
@@ -270,6 +280,7 @@ export function toursRouter(deps: AppDeps): Router {
   /** Floor plan step 1: presigned POST for a WebP the browser has already re-encoded. */
   router.post(
     '/:id/floor-plan/presign',
+    requireFeature('floorPlan'),
     deps.limiters.upload,
     ah(async (req, res) => {
       const { id } = parse(uuidParamSchema, req.params);
@@ -301,6 +312,7 @@ export function toursRouter(deps: AppDeps): Router {
   /** Floor plan step 2: verify the uploaded object really is a WebP and attach it. */
   router.post(
     '/:id/floor-plan/complete',
+    requireFeature('floorPlan'),
     deps.limiters.upload,
     ah(async (req, res) => {
       const { id } = parse(uuidParamSchema, req.params);
@@ -352,6 +364,7 @@ export function toursRouter(deps: AppDeps): Router {
 
   router.get(
     '/:id/stats',
+    requireFeature('analytics'),
     ah(async (req, res) => {
       const { id } = parse(uuidParamSchema, req.params);
       const tour = await loadOwnedTour(db, id, currentUser(req).id);

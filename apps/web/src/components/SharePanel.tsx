@@ -1,7 +1,9 @@
 import { useId, useState } from 'react';
 import type { TourVisibility } from '@btv/shared';
 import { embedSnippet, shareUrl } from '../lib/share';
+import { useEntitlements } from '../lib/subscription';
 import { CopyIcon } from './icons';
+import { UpgradeNote } from './subscription';
 
 export function CopyField({
   label,
@@ -68,6 +70,8 @@ export function SharePanel({
 }) {
   const [autoplay, setAutoplay] = useState(false);
   const [hideUi, setHideUi] = useState(false);
+  const { can, canEdit } = useEntitlements();
+  const canEmbed = can('embedding') && canEdit;
   const options = { autoplay, ui: !hideUi };
   return (
     <div className="space-y-4">
@@ -102,11 +106,19 @@ export function SharePanel({
         </label>
       </fieldset>
       <CopyField label="Share link" value={shareUrl(shareId, undefined, options)} />
-      <CopyField
-        label="Embed code"
-        value={embedSnippet(shareId, title, undefined, options)}
-        multiline
-      />
+      {canEmbed ? (
+        <CopyField
+          label="Embed code"
+          value={embedSnippet(shareId, title, undefined, options)}
+          multiline
+        />
+      ) : (
+        <UpgradeNote>
+          {can('embedding')
+            ? 'Embedding is paused while your account is read-only.'
+            : 'Embedding on other websites is not included in your plan.'}
+        </UpgradeNote>
+      )}
       <a
         className="btn-ghost -ml-2"
         href={shareUrl(shareId)}

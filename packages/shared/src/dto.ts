@@ -1,4 +1,11 @@
-import type { HotspotKind, SceneStatus, TourVisibility } from './constants.js';
+import type {
+  HotspotKind,
+  PlanFeature,
+  SceneStatus,
+  SubscriptionStatus,
+  TourVisibility,
+  UserRole,
+} from './constants.js';
 import type { View } from './schemas.js';
 
 export interface PlanLimits {
@@ -7,12 +14,108 @@ export interface PlanLimits {
   maxUploadBytes: number;
 }
 
+export interface PlanDTO {
+  key: string;
+  name: string;
+  description: string;
+  priceMonthlyCents: number;
+  currency: string;
+  limits: PlanLimits;
+  features: PlanFeature[];
+  isPublic: boolean;
+  /** System plans (the trial) cannot be deleted. */
+  isSystem: boolean;
+  sortOrder: number;
+}
+
+export interface SubscriptionDTO {
+  /** What the user gets right now (dates applied). */
+  status: SubscriptionStatus;
+  /** What is stored; differs from `status` once a trial or period has run out. */
+  storedStatus: SubscriptionStatus;
+  planName: string;
+  trialEndsAt: string | null;
+  currentPeriodEndsAt: string | null;
+  /** Days until the trial / paid period ends, null if it never does. */
+  daysLeft: number | null;
+  /** False when the account is expired or suspended: content is read-only. */
+  canEdit: boolean;
+  requestedPlan: string | null;
+}
+
 export interface UserDTO {
   id: string;
   email: string;
+  role: UserRole;
   plan: string;
   limits: PlanLimits;
+  features: PlanFeature[];
+  subscription: SubscriptionDTO;
   createdAt: string;
+}
+
+/** GET /plans and /subscription: the plans a user can pick from. */
+export interface PlansResponse {
+  plans: PlanDTO[];
+}
+
+export interface AdminPlanDTO extends PlanDTO {
+  userCount: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface SubscriptionEventDTO {
+  id: string;
+  type: string;
+  actorEmail: string | null;
+  data: Record<string, unknown>;
+  createdAt: string;
+}
+
+export interface AdminUserDTO {
+  id: string;
+  email: string;
+  role: UserRole;
+  plan: string;
+  planName: string;
+  status: SubscriptionStatus;
+  storedStatus: SubscriptionStatus;
+  trialEndsAt: string | null;
+  currentPeriodEndsAt: string | null;
+  daysLeft: number | null;
+  requestedPlan: string | null;
+  planRequestedAt: string | null;
+  tourCount: number;
+  /** Images (scenes) across all of the user's tours. */
+  sceneCount: number;
+  /** Total size of those images as uploaded. */
+  storageBytes: number;
+  createdAt: string;
+}
+
+export interface AdminUserDetailDTO extends AdminUserDTO {
+  events: SubscriptionEventDTO[];
+}
+
+export interface AdminUserListDTO {
+  users: AdminUserDTO[];
+  total: number;
+  page: number;
+  pageSize: number;
+}
+
+export interface AdminOverviewDTO {
+  totalUsers: number;
+  newLast7Days: number;
+  byStatus: Record<SubscriptionStatus, number>;
+  byPlan: { plan: string; name: string; count: number }[];
+  /** Trials ending within the next 3 days. */
+  trialsEndingSoon: number;
+  pendingRequests: number;
+  totalTours: number;
+  totalScenes: number;
+  totalStorageBytes: number;
 }
 
 export interface VariantDTO {

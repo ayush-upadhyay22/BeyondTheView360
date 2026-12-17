@@ -29,8 +29,8 @@ Errors always have this shape:
 | ------ | -------------------------------------------------- | ------------------------------------------------------------------------------------------- |
 | 400    | `bad_request`, `invalid_json`                      | Malformed input; validation failures list `details.fields: [{ path, message }]`.            |
 | 401    | `unauthorized`, `invalid_credentials`              | Not logged in; wrong email or password.                                                     |
-| 402    | `plan_limit`                                       | Tour or scene quota of the plan reached.                                                    |
-| 403    | `csrf`, `forbidden`                                | Missing CSRF header / disallowed origin.                                                    |
+| 402    | `plan_limit`, `subscription_inactive`              | Quota of the plan reached; trial/plan ended or account suspended (read-only).               |
+| 403    | `csrf`, `forbidden`, `feature_unavailable`         | Missing CSRF header / disallowed origin; feature not in the user's plan.                    |
 | 404    | `not_found`                                        | Missing, or owned by someone else.                                                          |
 | 409    | `email_taken`, `upload_missing`, `duplicate_arrow` | Signup conflict; `complete` before the file arrived; a second next/back to the same target. |
 | 413    | `file_too_large`, `payload_too_large`              | Image over the plan limit; JSON body too large.                                             |
@@ -46,12 +46,25 @@ Errors always have this shape:
 
 ## Auth
 
-| Method & path           | Body                                        | Response                                                  |
-| ----------------------- | ------------------------------------------- | --------------------------------------------------------- |
-| `POST /api/auth/signup` | `{ email, password }` (password ≥ 10 chars) | `201 { user: UserDTO }` + session cookie                  |
-| `POST /api/auth/login`  | `{ email, password }`                       | `200 { user: UserDTO }` + session cookie                  |
-| `POST /api/auth/logout` | —                                           | `204`, session deleted, cookie cleared                    |
-| `GET /api/auth/me`      | —                                           | `200 { user: UserDTO }` (includes plan `limits`) or `401` |
+| Method & path           | Body                                        | Response                                                                             |
+| ----------------------- | ------------------------------------------- | ------------------------------------------------------------------------------------ |
+| `POST /api/auth/signup` | `{ email, password }` (password ≥ 10 chars) | `201 { user: UserDTO }` + session cookie                                             |
+| `POST /api/auth/login`  | `{ email, password }`                       | `200 { user: UserDTO }` + session cookie                                             |
+| `POST /api/auth/logout` | —                                           | `204`, session deleted, cookie cleared                                               |
+| `GET /api/auth/me`      | —                                           | `200 { user: UserDTO }` (plan `limits`, `features`, `role`, `subscription`) or `401` |
+
+## Plans and subscription
+
+| Method & path                      | Body       | Response                                                        |
+| ---------------------------------- | ---------- | --------------------------------------------------------------- |
+| `GET /api/plans`                   | —          | `{ plans: PlanDTO[] }` public plans only (public endpoint)      |
+| `POST /api/subscription/request`   | `{ plan }` | `200 { user }`; records a request for a public plan |
+| `DELETE /api/subscription/request` | —          | `200 { user }`; withdraws the pending request                   |
+
+`UserDTO.subscription` has `status` (`trialing`, `active`, `expired`, `suspended`; derived from the
+stored status and the dates), `storedStatus`, `planName`, `trialEndsAt`, `currentPeriodEndsAt`, `daysLeft`, `canEdit`,
+`requestedPlan`. While `canEdit` is false, every write except `DELETE` returns `402 subscription_inactive`.
+Public tour embeds (`GET /api/public/tours/:shareId?embed=1`) need an editable owner with the `embedding` feature.
 
 ## Tours (owner only)
 

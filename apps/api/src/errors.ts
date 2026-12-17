@@ -24,6 +24,12 @@ export const forbidden = (message = 'You are not allowed to do that.') =>
 export const notFound = (what = 'Resource') =>
   new HttpError(404, 'not_found', `${what} not found.`);
 export const conflict = (code: string, message: string) => new HttpError(409, code, message);
+/** The account is expired or suspended: it can look at its content but not change it. */
+export const subscriptionInactive = (message: string) =>
+  new HttpError(402, 'subscription_inactive', message);
+/** The user's plan does not include the requested feature. */
+export const featureUnavailable = (message: string) =>
+  new HttpError(403, 'feature_unavailable', message);
 export const limitReached = (message: string) => new HttpError(402, 'plan_limit', message);
 
 export function errorBody(code: string, message: string, details?: unknown): ApiErrorBody {

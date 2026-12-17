@@ -10,11 +10,13 @@ import { CSRF_HEADER } from '@btv/shared';
 import { errorBody, errorHandler } from './errors.js';
 import { ah, csrfProtection, sessionMiddleware } from './middleware.js';
 import { DatabaseStorageDriver } from '@btv/core';
+import { adminRouter } from './routes/admin.js';
 import { authRouter } from './routes/auth.js';
 import { databaseStorageRouter } from './routes/database-storage.js';
 import { hotspotsRouter } from './routes/hotspots.js';
 import { publicRouter } from './routes/public.js';
 import { scenesRouter } from './routes/scenes.js';
+import { plansRouter, subscriptionRouter } from './routes/subscription.js';
 import { toursRouter } from './routes/tours.js';
 import type { AppDeps } from './deps.js';
 
@@ -107,6 +109,9 @@ export function createApp(deps: AppDeps): Express {
   api.use(csrfProtection(config));
 
   api.use('/auth', authRouter(deps));
+  api.use('/plans', plansRouter(deps));
+  api.use('/subscription', subscriptionRouter(deps));
+  api.use('/admin', adminRouter(deps));
   api.use('/tours', toursRouter(deps));
   api.use('/scenes', scenesRouter(deps));
   api.use('/hotspots', hotspotsRouter(deps));

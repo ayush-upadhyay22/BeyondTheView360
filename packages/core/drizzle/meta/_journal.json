@@ -22,6 +22,13 @@
       "when": 1793727863259,
       "tag": "0002_stored_objects",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1797525718842,
+      "tag": "0003_subscriptions",
+      "breakpoints": true
     }
   ]
 }

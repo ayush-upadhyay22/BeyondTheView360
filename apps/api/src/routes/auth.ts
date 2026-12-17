@@ -1,23 +1,20 @@
 import { Router, type CookieOptions, type Response } from 'express';
 import { eq } from 'drizzle-orm';
-import { loginSchema, signupSchema, type UserDTO } from '@btv/shared';
-import { limitsForPlan, users } from '@btv/core';
+import { addDays, loginSchema, signupSchema, TRIAL_PLAN_KEY } from '@btv/shared';
+import { users } from '@btv/core';
 import { hashPassword, verifyAgainstDummy, verifyPassword } from '../auth/password.js';
-import { createSession, deleteSession, SESSION_COOKIE, type AuthUser } from '../auth/sessions.js';
+import { createSession, deleteSession, SESSION_COOKIE } from '../auth/sessions.js';
 import { conflict, HttpError } from '../errors.js';
-import { ah, currentUser, requireAuth } from '../middleware.js';
+import { ah, currentEntitlements, currentUser, requireAuth } from '../middleware.js';
+import {
+  loadPlan,
+  recordEvent,
+  resolveEntitlements,
+  toUserDTO,
+  type SubscriptionUser,
+} from '../services/subscription.js';
 import { parse } from '../validate.js';
 import type { AppDeps } from '../deps.js';
-
-export function toUserDTO(user: AuthUser): UserDTO {
-  return {
-    id: user.id,
-    email: user.email,
-    plan: user.plan,
-    limits: limitsForPlan(user.plan),
-    createdAt: user.createdAt.toISOString(),
-  };
-}
 
 export function authRouter(deps: AppDeps): Router {
   const { db, config } = deps;
@@ -30,6 +27,10 @@ export function authRouter(deps: AppDeps): Router {
     path: '/',
     ...(expires ? { expires } : {}),
   });
+
+  async function userBody(user: SubscriptionUser) {
+    return toUserDTO(user, resolveEntitlements(user, await loadPlan(db, user.plan)));
+  }
 
   async function startSession(res: Response, userId: string) {
     const { token, expiresAt } = await createSession(db, userId, config.SESSION_TTL_DAYS);
@@ -51,13 +52,24 @@ export function authRouter(deps: AppDeps): Router {
       const passwordHash = await hashPassword(input.password);
       const [user] = await db
         .insert(users)
-        .values({ email: input.email, passwordHash })
+        .values({
+          email: input.email,
+          passwordHash,
+          // Every new account starts a free trial; afterwards it needs a plan (see /plans).
+          plan: TRIAL_PLAN_KEY,
+          subscriptionStatus: 'trialing',
+          trialEndsAt: addDays(new Date(), config.TRIAL_DAYS),
+        })
         .onConflictDoNothing()
         .returning();
       if (!user) throw conflict('email_taken', 'An account with this email already exists.');
+      await recordEvent(db, {
+        userId: user.id,
+        type: 'trial_started',
+        data: { days: config.TRIAL_DAYS, endsAt: user.trialEndsAt?.toISOString() },
+      });
       await startSession(res, user.id);
-      const { passwordHash: _omit, ...publicUser } = user;
-      res.status(201).json({ user: toUserDTO(publicUser) });
+      res.status(201).json({ user: await userBody(user) });
     }),
   );
 
@@ -76,8 +88,7 @@ export function authRouter(deps: AppDeps): Router {
       // A fresh session id on every login prevents session fixation.
       if (req.sessionId) await deleteSession(db, req.sessionId);
       await startSession(res, user.id);
-      const { passwordHash: _omit, ...publicUser } = user;
-      res.json({ user: toUserDTO(publicUser) });
+      res.json({ user: await userBody(user) });
     }),
   );
 
@@ -91,7 +102,7 @@ export function authRouter(deps: AppDeps): Router {
   );
 
   router.get('/me', requireAuth, (req, res) => {
-    res.json({ user: toUserDTO(currentUser(req)) });
+    res.json({ user: toUserDTO(currentUser(req), currentEntitlements(req)) });
   });
 
   return router;

@@ -1,11 +1,15 @@
 import { useMemo } from 'react';
+import { UpgradeNote } from '../components/subscription';
 import { useTourStats } from '../lib/queries';
+import { useEntitlements } from '../lib/subscription';
 
 const DAYS = 30;
 
 /** Aggregated daily view counts for the last 30 days (no per-visitor data exists). */
 export function ViewStats({ tourId }: { tourId: string }) {
-  const stats = useTourStats(tourId);
+  const { can } = useEntitlements();
+  const allowed = can('analytics');
+  const stats = useTourStats(tourId, allowed);
 
   const series = useMemo(() => {
     const byDay = new Map((stats.data?.daily ?? []).map((d) => [d.day, d.count]));
@@ -26,7 +30,9 @@ export function ViewStats({ tourId }: { tourId: string }) {
       <h2 id="views-heading" className="font-semibold">
         Views
       </h2>
-      {stats.isPending ? (
+      {!allowed ? (
+        <UpgradeNote>View analytics are not included in your plan.</UpgradeNote>
+      ) : stats.isPending ? (
         <div className="skeleton h-16" />
       ) : stats.isError ? (
         <p className="text-xs text-slate-500">Stats are unavailable right now.</p>

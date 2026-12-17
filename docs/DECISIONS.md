@@ -338,3 +338,33 @@ stops after the last room or on any user drag, click or key. `?scene=`, `?autopl
 clockwise from plan-up, corrected for the plan’s aspect ratio and the scene’s north offset.
 “Auto-link nearby” inserts `link` hotspots toward the k nearest pinned neighbours without
 removing anything.
+
+## Subscriptions
+
+**D60. Plans are data, not env.** Limits and features live in the `plans` table so an admin can
+change them without a deploy. `users.plan` is a foreign key; the migration seeds `trial`, `free`
+(legacy), `starter`, `pro`, `business`. The old `PLAN_FREE_*` variables were removed.
+
+**D61. Stored status vs effective status.** The database stores `trialing | active | expired |
+suspended` plus `trialEndsAt` / `currentPeriodEndsAt`. The effective status is derived on every
+request (`effectiveStatus` in `@btv/shared`), so trials end without a cron job. `expired` and
+`suspended` are never revived by dates; only an admin action does that.
+
+**D62. Expired means read-only, not locked out.** `requireWriteAccess` blocks everything except
+reads and `DELETE` with `402 subscription_inactive`, so users can still view, export by sharing
+and clean up. Suspended accounts are the same and their public tours return 404.
+
+**D63. Choosing a plan is a request.** With no payment provider, `POST /subscription/request`
+records the wish and an admin approves it (assigning a paid plan sets the status to `active`).
+A payment webhook can later call the same update.
+
+**D64. Admins come from the CLI only.** `npm run admin:grant` is the only way to create an admin
+(besides an existing admin promoting someone). There is no self-service path. Admins cannot demote
+or suspend themselves. Every admin change writes a `subscription_events` row in the same transaction.
+
+**D65. Entitlements resolve once per request** in `sessionMiddleware` (plans are left-joined in
+`findSessionUser`) and are used by the guards (`requireWriteAccess`, `requireFeature`) and by the
+limit checks, so the UI and API cannot disagree.
+
+**D66. Legacy users are grandfathered** to `free` + `active` by the migration; only signups after the
+migration get a trial.

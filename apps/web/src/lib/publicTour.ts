@@ -5,11 +5,16 @@ import { parseViewerParams, type PublicTourDTO } from '@btv/shared';
 import { BRAND } from '../config';
 import { get, post } from './api';
 
-export function usePublicTour(shareId: string) {
+/** `embed` marks the iframe page: the API only serves it for plans that include embedding. */
+export function usePublicTour(shareId: string, embed = false) {
   return useQuery({
-    queryKey: ['public-tour', shareId],
+    queryKey: ['public-tour', shareId, embed],
     queryFn: async () =>
-      (await get<{ tour: PublicTourDTO }>(`/public/tours/${encodeURIComponent(shareId)}`)).tour,
+      (
+        await get<{ tour: PublicTourDTO }>(
+          `/public/tours/${encodeURIComponent(shareId)}${embed ? '?embed=1' : ''}`,
+        )
+      ).tour,
     // Signed image URLs stay valid for a while; refresh well before they expire.
     staleTime: 5 * 60_000,
     refetchInterval: 10 * 60_000,

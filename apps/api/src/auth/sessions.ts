@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { and, eq, gt, lt } from 'drizzle-orm';
-import { sessions, users, type Database, type UserRow } from '@btv/core';
+import { plans, sessions, users, type Database, type PlanRow, type UserRow } from '@btv/core';
 
 export const SESSION_COOKIE = 'btv_session';
 
@@ -28,7 +28,7 @@ export async function createSession(
 export async function findSessionUser(
   db: Database,
   token: string,
-): Promise<{ sessionId: string; user: AuthUser } | null> {
+): Promise<{ sessionId: string; user: AuthUser; plan: PlanRow | null } | null> {
   if (!/^[A-Za-z0-9_-]{20,100}$/.test(token)) return null;
   const id = hashToken(token);
   const rows = await db
@@ -36,18 +36,26 @@ export async function findSessionUser(
       sessionId: sessions.id,
       id: users.id,
       email: users.email,
+      role: users.role,
       plan: users.plan,
+      subscriptionStatus: users.subscriptionStatus,
+      trialEndsAt: users.trialEndsAt,
+      currentPeriodEndsAt: users.currentPeriodEndsAt,
+      requestedPlan: users.requestedPlan,
+      planRequestedAt: users.planRequestedAt,
       createdAt: users.createdAt,
       updatedAt: users.updatedAt,
+      planRow: plans,
     })
     .from(sessions)
     .innerJoin(users, eq(users.id, sessions.userId))
+    .leftJoin(plans, eq(plans.key, users.plan))
     .where(and(eq(sessions.id, id), gt(sessions.expiresAt, new Date())))
     .limit(1);
   const row = rows[0];
   if (!row) return null;
-  const { sessionId, ...user } = row;
-  return { sessionId, user };
+  const { sessionId, planRow, ...user } = row;
+  return { sessionId, user, plan: planRow };
 }
 
 export async function deleteSession(db: Database, sessionId: string): Promise<void> {

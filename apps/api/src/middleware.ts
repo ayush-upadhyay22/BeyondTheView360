@@ -1,14 +1,24 @@
 import type { NextFunction, Request, RequestHandler, Response } from 'express';
 import rateLimit, { type Options } from 'express-rate-limit';
-import { CSRF_HEADER, CSRF_HEADER_VALUE } from '@btv/shared';
+import { CSRF_HEADER, CSRF_HEADER_VALUE, PLAN_FEATURE_LABELS, type PlanFeature } from '@btv/shared';
 import type { Database } from '@btv/core';
 import { findSessionUser, SESSION_COOKIE, type AuthUser } from './auth/sessions.js';
-import { errorBody, HttpError, unauthorized } from './errors.js';
+import {
+  errorBody,
+  featureUnavailable,
+  forbidden,
+  HttpError,
+  subscriptionInactive,
+  unauthorized,
+} from './errors.js';
+import { resolveEntitlements, type Entitlements } from './services/subscription.js';
 import type { ApiConfig } from './config.js';
 
 declare module 'express-serve-static-core' {
   interface Request {
     user?: AuthUser;
+    /** Limits, features and effective status of `user`, resolved once per request. */
+    entitlements?: Entitlements;
     sessionId?: string;
   }
 }
@@ -34,6 +44,7 @@ export function sessionMiddleware(db: Database): RequestHandler {
       const found = await findSessionUser(db, token);
       if (found) {
         req.user = found.user;
+        req.entitlements = resolveEntitlements(found.user, found.plan);
         req.sessionId = found.sessionId;
       }
     }
@@ -50,6 +61,53 @@ export const requireAuth: RequestHandler = (req, _res, next) => {
 export function currentUser(req: Request): AuthUser {
   if (!req.user) throw unauthorized();
   return req.user;
+}
+
+export function currentEntitlements(req: Request): Entitlements {
+  if (!req.entitlements) throw unauthorized();
+  return req.entitlements;
+}
+
+/** Admin dashboard API. Everyone else gets a plain 403. */
+export const requireAdmin: RequestHandler = (req, _res, next) => {
+  if (!req.user) return next(unauthorized());
+  if (req.user.role !== 'admin') return next(forbidden('Administrators only.'));
+  next();
+};
+
+const READ_ONLY_OK = new Set(['GET', 'HEAD', 'OPTIONS']);
+
+/**
+ * Expired and suspended accounts keep read access but cannot create or change anything. Expired
+ * accounts may still delete content (to get back under a limit); suspended ones may not, so an
+ * admin can look into the account. Mount behind `requireAuth`.
+ */
+export const requireWriteAccess: RequestHandler = (req, _res, next) => {
+  const e = currentEntitlements(req);
+  if (e.canEdit || READ_ONLY_OK.has(req.method)) return next();
+  if (req.method === 'DELETE' && e.status === 'expired') return next();
+  next(
+    subscriptionInactive(
+      e.status === 'suspended'
+        ? 'Your account is suspended. Please contact support.'
+        : e.storedStatus === 'trialing'
+          ? 'Your free trial has ended. Choose a plan to keep editing your tours.'
+          : 'Your subscription has ended. Choose a plan to keep editing your tours.',
+    ),
+  );
+};
+
+/** Route guard for features that only some plans include. */
+export function requireFeature(feature: PlanFeature): RequestHandler {
+  return (req, _res, next) => {
+    const e = currentEntitlements(req);
+    if (e.features.includes(feature)) return next();
+    next(
+      featureUnavailable(
+        `Your ${e.planName} plan does not include ${PLAN_FEATURE_LABELS[feature].label.toLowerCase()}. Upgrade to use it.`,
+      ),
+    );
+  };
 }
 
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);

@@ -23,6 +23,13 @@ if (!url) {
   process.exit(1);
 }
 
+// The demo account is not subject to the 7-day trial.
+const DEMO_SUBSCRIPTION = {
+  plan: 'pro',
+  subscriptionStatus: 'active',
+  currentPeriodEndsAt: null,
+} as const;
+
 const { db, close } = createDb(url, { max: 1 });
 
 try {
@@ -32,13 +39,17 @@ try {
     // Keep the documented password working even if it was changed locally.
     await db
       .update(users)
-      .set({ passwordHash: await hashPassword(DEMO.password), updatedAt: new Date() })
+      .set({
+        passwordHash: await hashPassword(DEMO.password),
+        ...DEMO_SUBSCRIPTION,
+        updatedAt: new Date(),
+      })
       .where(eq(users.id, user.id));
     console.info(`✓ demo user exists: ${email} (password reset to the documented one)`);
   } else {
     [user] = await db
       .insert(users)
-      .values({ email, passwordHash: await hashPassword(DEMO.password) })
+      .values({ email, passwordHash: await hashPassword(DEMO.password), ...DEMO_SUBSCRIPTION })
       .returning();
     console.info(`✓ created demo user: ${email}`);
   }

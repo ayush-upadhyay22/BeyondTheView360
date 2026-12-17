@@ -68,7 +68,7 @@ Design decisions and their reasoning are recorded in [`docs/DECISIONS.md`](docs/
 | Data       | PostgreSQL 16 with Drizzle ORM + SQL migrations                                                   |
 | Jobs       | BullMQ on Redis 7                                                                                 |
 | Images     | sharp (libvips) in the worker                                                                     |
-| Storage    | `StorageDriver` (`s3` for MinIO/AWS, or `database` to keep blobs in Postgres)                    |
+| Storage    | `StorageDriver` (`s3` for MinIO/AWS, or `database` to keep blobs in Postgres)                     |
 | Auth       | email + password (argon2id), server-side sessions in httpOnly cookies, CSRF header + origin check |
 | Tests / CI | Vitest (unit + integration), GitHub Actions                                                       |
 
@@ -187,9 +187,7 @@ development). Production must provide real values via the environment.
 | `PUBLIC_BASE_URL`                           | api                  | empty                     | CDN origin for `processed/` objects; when set, images use CDN URLs instead of signed URLs |
 | `SIGNED_URL_TTL_SECONDS`                    | api                  | `3600`                    | Lifetime of signed image URLs                                                             |
 | `UPLOAD_URL_TTL_SECONDS`                    | api                  | `900`                     | Lifetime of presigned upload forms                                                        |
-| `PLAN_FREE_MAX_TOURS`                       | api                  | `3`                       | Free plan: tours per user                                                                 |
-| `PLAN_FREE_MAX_SCENES_PER_TOUR`             | api                  | `20`                      | Free plan: scenes per tour                                                                |
-| `PLAN_FREE_MAX_UPLOAD_MB`                   | api                  | `25`                      | Free plan: max image size                                                                 |
+| `TRIAL_DAYS`                                | api                  | `7`                       | Length of the free trial given to new signups (1–365). Plan limits live in the database   |
 | `JOB_ATTEMPTS` / `JOB_BACKOFF_MS`           | api, worker          | `3` / `5000`              | Retry policy (exponential backoff)                                                        |
 | `WORKER_CONCURRENCY`                        | worker               | `2`                       | Jobs processed in parallel per worker                                                     |
 | `MAX_INPUT_PIXELS`                          | worker               | `268435456`               | Decompression-bomb guard (width × height)                                                 |
@@ -235,23 +233,25 @@ All endpoints are under `/api`; see [`docs/API.md`](docs/API.md) for bodies, res
 | Scenes   | `POST /scenes/presign`, `POST /scenes/:id/complete`, `POST /scenes/:id/retry`, `GET/PATCH/DELETE /scenes/:id`, `POST /scenes/:id/hotspots`                                  |
 | Hotspots | `PATCH/DELETE /hotspots/:id`                                                                                                                                                |
 | Public   | `GET /public/tours/:shareId`, `POST /public/tours/:shareId/views`                                                                                                           |
+| Plans    | `GET /plans`, `POST/DELETE /subscription/request`                                                                                                                           |
 
 ## Scripts
 
-| Command                                                  | What it does                                                                            |
-| -------------------------------------------------------- | --------------------------------------------------------------------------------------- |
-| `npm run dev`                                            | API (watch), worker (watch) and Vite dev server together                                |
-| `npm run docker:up` / `docker:down`                      | Start / stop Postgres, Redis, MinIO (and create the bucket + CORS)                      |
-| `npm run docker:reset`                                   | Stop and **delete** all local data volumes                                              |
-| `npm run db:migrate`                                     | Apply SQL migrations (`packages/core/drizzle`)                                          |
-| `npm run db:generate`                                    | Generate a new migration after editing `packages/core/src/db/schema.ts`                 |
-| `npm run db:seed`                                        | Create/refresh the demo user and demo tour (refuses in production)                      |
-| `npm run samples:generate`                               | Write synthetic test panoramas into `./samples`                                         |
-| `npm run samples:upload`                                 | Upload `./samples` to the demo tour through the real API                                |
-| `npm test`                                               | Unit tests in every workspace                                                           |
-| `npm run test:integration`                               | Integration tests against the Docker stack (`RUN_INTEGRATION=1`)                        |
-| `npm run lint` / `format` / `format:check` / `typecheck` | Code quality                                                                            |
-| `npm run build`                                          | Production builds: `apps/api/dist`, `apps/worker/dist`, `apps/web/dist` + `dist-server` |
+| Command                                                  | What it does                                                                             |
+| -------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| `npm run dev`                                            | API (watch), worker (watch) and Vite dev server together                                 |
+| `npm run docker:up` / `docker:down`                      | Start / stop Postgres, Redis, MinIO (and create the bucket + CORS)                       |
+| `npm run docker:reset`                                   | Stop and **delete** all local data volumes                                               |
+| `npm run db:migrate`                                     | Apply SQL migrations (`packages/core/drizzle`)                                           |
+| `npm run db:generate`                                    | Generate a new migration after editing `packages/core/src/db/schema.ts`                  |
+| `npm run admin:grant -- <email> [--revoke]`              | Make an existing user an admin (or remove admin); admins cannot be created any other way |
+| `npm run db:seed`                                        | Create/refresh the demo user and demo tour (refuses in production)                       |
+| `npm run samples:generate`                               | Write synthetic test panoramas into `./samples`                                          |
+| `npm run samples:upload`                                 | Upload `./samples` to the demo tour through the real API                                 |
+| `npm test`                                               | Unit tests in every workspace                                                            |
+| `npm run test:integration`                               | Integration tests against the Docker stack (`RUN_INTEGRATION=1`)                         |
+| `npm run lint` / `format` / `format:check` / `typecheck` | Code quality                                                                             |
+| `npm run build`                                          | Production builds: `apps/api/dist`, `apps/worker/dist`, `apps/web/dist` + `dist-server`  |
 
 ## Testing
 
@@ -272,7 +272,7 @@ All endpoints are under `/api`; see [`docs/API.md`](docs/API.md) for bodies, res
 | `db:migrate` cannot connect                   | Docker is not running or Postgres is still starting; rerun `npm run docker:up` (it waits for health checks).                                                                                    |
 | Upload fails with a CORS error                | The bucket CORS rules were not applied: rerun `docker compose run --rm minio-init`. For other web origins add them to `docker/minio-cors.json` and set `MINIO_CORS_ORIGINS` before `docker:up`. |
 | Scenes stay "Queued"                          | The worker is not running (`npm run dev` starts it) or `QUEUE_PREFIX`/`REDIS_URL` differ between API and worker.                                                                                |
-| Scene "Failed" with a ratio/size message      | Portraits and strips wider than 24:1 are rejected. That is expected for `invalid-portrait.jpg`. Small landscapes are upscaled, not rejected.                                                |
+| Scene "Failed" with a ratio/size message      | Portraits and strips wider than 24:1 are rejected. That is expected for `invalid-portrait.jpg`. Small landscapes are upscaled, not rejected.                                                    |
 | Images don't load in the viewer (403/expired) | Clock skew or a wrong `S3_PUBLIC_ENDPOINT`; browsers must reach the same host the URL was signed for.                                                                                           |
 | Rooms uploaded in the wrong order             | File pickers often sort alphabetically. Prefix files `01-hall.jpg`, `02-kitchen.jpg`… or use **Re-link in order** after dragging the scene list.                                                |
 | `samples:upload`: "Cannot reach the API"      | Start `npm run dev` first; run `npm run db:seed` if login fails.                                                                                                                                |
@@ -408,12 +408,31 @@ store to Redis (see the extension point in `apps/api/src/middleware.ts`).
 **Secrets** come only from the environment or your secret manager; none are committed and none
 are logged (pino redacts cookies, auth headers, passwords and credentials).
 
+## Subscriptions and admin dashboard
+
+- **Free trial.** Every new signup starts on the hidden `trial` plan for `TRIAL_DAYS` (default 7).
+- **Plans** are rows in the `plans` table (limits: tours, scenes per tour, max image size; features:
+  floor plans, embedding, view analytics, auto-linking). Admins edit them at `/admin/plans`; changes
+  apply to everyone on the plan immediately. The migration seeds `trial`, `free` (legacy), `starter`,
+  `pro` and `business` with placeholder prices.
+- **Choosing a plan.** Users pick a plan at `/app/plans`. There is no payment provider yet, so this
+  is a _request_ that an admin approves in `/admin/users`.
+- **Expiry.** When a trial or paid period ends the account becomes read-only: tours can be viewed and
+  deleted, not created or edited (HTTP 402 `subscription_inactive`). Status is derived from dates on
+  every request, so no cron job is needed. Suspended accounts are read-only and their public tours
+  return 404.
+- **Existing users** are migrated to the `free` plan with an `active` status, so nobody is locked out.
+- **Admin access** is granted only from the command line: `npm run admin:grant -- you@example.com`,
+  then sign in at `/admin/login` (the same accounts and session as the normal login; non-admin accounts are turned away). The dashboard has Overview (users by status/plan, total tours, images and storage), Users & subscriptions (plan, status, dates, tours, images and storage per user, sortable) and Plans. Every admin change is recorded in
+  `subscription_events` and shown in the user's history.
+
 ## Roadmap
 
 Out of scope for this version, with marked extension points in the code (`EXTENSION POINT`):
 
-- **Payments / paid plans** — `packages/core/src/plans.ts` (a billing webhook updates
-  `users.plan`; limits are already plan-driven).
+- **Online payments** — plans, trials and entitlements are implemented (see
+  [Subscriptions](#subscriptions-and-admin-dashboard)); a billing webhook only has to call the same
+  update the admin dashboard uses (`PATCH /admin/users/:id` logic in `apps/api/src/routes/admin.ts`).
 - **Custom domains** — host-based tour lookup in `apps/api/src/routes/public.ts`.
 - **AI enhancement** (denoise, auto-level, sky replacement) — pipeline stage in
   `apps/worker/src/image/pipeline.ts`.

@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { BRAND } from '../config';
 import { useLogout, useMe } from '../lib/auth';
+import { SubscriptionBanner } from './subscription';
 
 export function Logo({
   className = '',
@@ -37,6 +38,14 @@ export function AppHeader({ children }: { children?: ReactNode }) {
               <Link to="/app" className="btn-ghost">
                 My tours
               </Link>
+              <Link to="/app/plans" className="btn-ghost">
+                Plans
+              </Link>
+              {me.data.role === 'admin' && (
+                <Link to="/admin" className="btn-ghost text-brand-300">
+                  Admin
+                </Link>
+              )}
               <span className="hidden text-slate-500 md:inline">{me.data.email}</span>
               <button
                 type="button"
@@ -66,6 +75,7 @@ export function PageShell({ children, header }: { children: ReactNode; header?: 
   return (
     <div className="flex min-h-full flex-col">
       <AppHeader>{header}</AppHeader>
+      <SubscriptionBanner />
       <main className="flex-1">{children}</main>
     </div>
   );

@@ -3,7 +3,7 @@ import { and, eq, ne } from 'drizzle-orm';
 import { updateHotspotSchema, uuidParamSchema } from '@btv/shared';
 import { hotspots, scenes } from '@btv/core';
 import { badRequest, conflict } from '../errors.js';
-import { ah, currentUser, requireAuth } from '../middleware.js';
+import { ah, currentUser, requireAuth, requireWriteAccess } from '../middleware.js';
 import { loadOwnedHotspot } from '../services/access.js';
 import { hotspotToDTO } from '../services/dto.js';
 import { parse } from '../validate.js';
@@ -13,6 +13,7 @@ export function hotspotsRouter(deps: AppDeps): Router {
   const { db } = deps;
   const router = Router();
   router.use(requireAuth);
+  router.use(requireWriteAccess);
 
   router.patch(
     '/:id',

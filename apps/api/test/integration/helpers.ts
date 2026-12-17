@@ -3,20 +3,41 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
 import request from 'supertest';
-import { sql } from 'drizzle-orm';
-import { CSRF_HEADER, CSRF_HEADER_VALUE } from '@btv/shared';
+import { eq, sql } from 'drizzle-orm';
+import { CSRF_HEADER, CSRF_HEADER_VALUE, type UserDTO } from '@btv/shared';
 import {
   createDb,
   createLogger,
   createSceneQueue,
   createStorage,
+  MemoryStorageDriver,
   loadEnvFiles,
+  plans,
+  users,
+  type Database,
   type StorageDriver,
 } from '@btv/core';
 import { loadWorkerConfig, startWorker } from '@btv/worker';
 import { createApp, createRateLimiters, loadApiConfig } from '../../src/app.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
+
+/** Plan test users are moved to: small limits make the S3 size-policy test cheap. */
+export const TEST_PLAN = 'itest';
+let testDb: Database | undefined;
+
+async function ensureTestPlan(db: Database) {
+  testDb = db;
+  const values = {
+    key: TEST_PLAN,
+    name: 'Integration test',
+    limits: { maxTours: 50, maxScenesPerTour: 20, maxUploadBytes: 5 * 1024 * 1024 },
+    features: ['floorPlan', 'embedding', 'analytics', 'autoLinking'] as (
+      'floorPlan' | 'embedding' | 'analytics' | 'autoLinking'
+    )[],
+  };
+  await db.insert(plans).values(values).onConflictDoUpdate({ target: plans.key, set: values });
+}
 
 export const integrationEnabled = process.env.RUN_INTEGRATION === '1';
 
@@ -25,9 +46,6 @@ export async function bootStack(
   opts: { wrapStorage?: (s: StorageDriver) => StorageDriver; workerEnv?: NodeJS.ProcessEnv } = {},
 ) {
   loadEnvFiles(resolve(here, '../..'));
-  // Small limits make the S3 size-policy test cheap.
-  process.env.PLAN_FREE_MAX_UPLOAD_MB = '5';
-  process.env.PLAN_FREE_MAX_TOURS = '50';
   // Each stack gets its own BullMQ namespace so a running dev worker never steals test jobs.
   const prefix = `itest-${randomBytes(4).toString('hex')}`;
   const env = {
@@ -40,6 +58,7 @@ export async function bootStack(
   const logger = createLogger({ name: 'itest', level: 'fatal' });
   const dbHandle = createDb(config.DATABASE_URL);
   await dbHandle.db.execute(sql`select 1`);
+  await ensureTestPlan(dbHandle.db);
   const realStorage = createStorage(config, { db: dbHandle.db });
   const storage = opts.wrapStorage ? opts.wrapStorage(realStorage) : realStorage;
   const queue = createSceneQueue(config.REDIS_URL!, { attempts: 3, backoffMs: 200, prefix });
@@ -89,6 +108,13 @@ export async function newUser(app: Stack['app']) {
     .send({ email, password: 'integration-password' });
   if (res.status !== 201)
     throw new Error(`signup failed: ${res.status} ${JSON.stringify(res.body)}`);
+  // Fresh accounts start on the (strict) trial plan; give them the roomy test plan instead.
+  if (testDb) {
+    await testDb
+      .update(users)
+      .set({ plan: TEST_PLAN, subscriptionStatus: 'active' })
+      .where(eq(users.email, email));
+  }
   const send = (method: 'post' | 'patch' | 'put' | 'delete', url: string, body?: object) =>
     agent[method](url).set(CSRF_HEADER, CSRF_HEADER_VALUE).send(body);
   return { agent, email, send };
@@ -131,4 +157,50 @@ export async function waitForScene(
     }
     await new Promise((r) => setTimeout(r, 300));
   }
+}
+
+/**
+ * Postgres-only boot for tests that never touch uploads or the worker (subscriptions, admin):
+ * in-memory storage and a queue that does nothing. `TEST_DB_POOL_MAX` lets single-connection
+ * Postgres stand-ins work.
+ */
+export async function bootLight() {
+  loadEnvFiles(resolve(here, '../..'));
+  const config = loadApiConfig({ ...process.env, RATE_LIMIT_ENABLED: 'false', LOG_LEVEL: 'error' });
+  const logger = createLogger({ name: 'itest', level: 'fatal' });
+  const dbHandle = createDb(config.DATABASE_URL, {
+    max: Number(process.env.TEST_DB_POOL_MAX ?? 10),
+  });
+  await dbHandle.db.execute(sql`select 1`);
+  const app = createApp({
+    config,
+    db: dbHandle.db,
+    logger,
+    storage: new MemoryStorageDriver(),
+    queue: {
+      enqueue: async () => undefined,
+      ping: async () => undefined,
+      close: async () => undefined,
+    },
+    limiters: createRateLimiters(config),
+    checks: {},
+  });
+  return { app, db: dbHandle.db, config, close: () => dbHandle.close() };
+}
+
+export type LightStack = Awaited<ReturnType<typeof bootLight>>;
+
+/** Signs up like a browser; the account is a fresh trial user. */
+export async function signup(app: LightStack['app'] | Stack['app'], label = 'user') {
+  const agent = request.agent(app);
+  const email = `${label}-${Date.now()}-${Math.random().toString(36).slice(2)}@example.test`;
+  const res = await agent
+    .post('/api/auth/signup')
+    .set(CSRF_HEADER, CSRF_HEADER_VALUE)
+    .send({ email, password: 'integration-password' });
+  if (res.status !== 201)
+    throw new Error(`signup failed: ${res.status} ${JSON.stringify(res.body)}`);
+  const send = (method: 'post' | 'patch' | 'put' | 'delete', url: string, body?: object) =>
+    agent[method](url).set(CSRF_HEADER, CSRF_HEADER_VALUE).send(body);
+  return { agent, email, send, user: res.body.user as UserDTO };
 }

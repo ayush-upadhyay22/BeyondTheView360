@@ -1,6 +1,7 @@
 import {
   type AnyPgColumn,
   bigint,
+  boolean,
   check,
   customType,
   date,
@@ -17,7 +18,16 @@ import {
   uuid,
 } from 'drizzle-orm/pg-core';
 import { sql } from 'drizzle-orm';
-import { HOTSPOT_KINDS, SCENE_STATUSES, TOUR_VISIBILITIES, type View } from '@btv/shared';
+import {
+  HOTSPOT_KINDS,
+  SCENE_STATUSES,
+  SUBSCRIPTION_STATUSES,
+  TOUR_VISIBILITIES,
+  USER_ROLES,
+  type PlanFeature,
+  type PlanLimits,
+  type View,
+} from '@btv/shared';
 
 const bytea = customType<{ data: Buffer; driverData: Buffer }>({
   dataType() {
@@ -42,6 +52,28 @@ const timestamps = {
 export const tourVisibility = pgEnum('tour_visibility', TOUR_VISIBILITIES);
 export const sceneStatus = pgEnum('scene_status', SCENE_STATUSES);
 
+/**
+ * Plan catalogue, edited from the admin dashboard. The `trial` row is the plan every new
+ * account starts on; deleting a plan that still has users is blocked by the foreign keys.
+ */
+export const plans = pgTable('plans', {
+  /** Stable slug (`pro`); referenced by users.plan. */
+  key: text('key').primaryKey(),
+  name: text('name').notNull(),
+  description: text('description').notNull().default(''),
+  /** Display price only; no payment provider is connected yet. */
+  priceMonthlyCents: integer('price_monthly_cents').notNull().default(0),
+  currency: text('currency').notNull().default('USD'),
+  limits: jsonb('limits').$type<PlanLimits>().notNull(),
+  features: jsonb('features').$type<PlanFeature[]>().notNull().default([]),
+  /** Listed on the Plans page for users to pick. Hidden plans can still be assigned by an admin. */
+  isPublic: boolean('is_public').notNull().default(false),
+  /** System plans (the trial) cannot be deleted. */
+  isSystem: boolean('is_system').notNull().default(false),
+  sortOrder: integer('sort_order').notNull().default(100),
+  ...timestamps,
+});
+
 export const users = pgTable(
   'users',
   {
@@ -49,11 +81,56 @@ export const users = pgTable(
     /** Always stored lower-cased and trimmed. */
     email: text('email').notNull(),
     passwordHash: text('password_hash').notNull(),
-    /** Plan key, see packages/core/src/plans.ts. Billing will update this column. */
-    plan: text('plan').notNull().default('free'),
+    role: text('role', { enum: USER_ROLES }).notNull().default('user'),
+    /** Plan key, see the `plans` table. Changed by admins (or a billing webhook later). */
+    plan: text('plan')
+      .notNull()
+      .default('trial')
+      .references(() => plans.key, { onUpdate: 'cascade' }),
+    /** Stored state; the effective state also depends on the dates below (see shared/subscription.ts). */
+    subscriptionStatus: text('subscription_status', { enum: SUBSCRIPTION_STATUSES })
+      .notNull()
+      .default('trialing'),
+    trialEndsAt: timestamp('trial_ends_at', { withTimezone: true }),
+    /** End of the paid/assigned period; null means it does not end until an admin changes it. */
+    currentPeriodEndsAt: timestamp('current_period_ends_at', { withTimezone: true }),
+    /** Plan the user asked for on the Plans page, waiting for an admin to approve it. */
+    requestedPlan: text('requested_plan').references(() => plans.key, {
+      onUpdate: 'cascade',
+      onDelete: 'set null',
+    }),
+    planRequestedAt: timestamp('plan_requested_at', { withTimezone: true }),
     ...timestamps,
   },
-  (t) => [uniqueIndex('users_email_key').on(t.email)],
+  (t) => [
+    uniqueIndex('users_email_key').on(t.email),
+    index('users_plan_idx').on(t.plan),
+    check(
+      'users_role_check',
+      sql`${t.role} in (${sql.raw(USER_ROLES.map((r) => `'${r}'`).join(', '))})`,
+    ),
+    check(
+      'users_subscription_status_check',
+      sql`${t.subscriptionStatus} in (${sql.raw(SUBSCRIPTION_STATUSES.map((x) => `'${x}'`).join(', '))})`,
+    ),
+  ],
+);
+
+/** Audit trail of everything that happened to a user's subscription (shown in the admin panel). */
+export const subscriptionEvents = pgTable(
+  'subscription_events',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    /** The admin who made the change; null for the user themselves or the system. */
+    actorId: uuid('actor_id').references(() => users.id, { onDelete: 'set null' }),
+    type: text('type').notNull(),
+    data: jsonb('data').$type<Record<string, unknown>>().notNull().default({}),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index('subscription_events_user_idx').on(t.userId, t.createdAt)],
 );
 
 export const sessions = pgTable(
@@ -193,6 +270,8 @@ export const storedObjects = pgTable('stored_objects', {
 });
 
 export type UserRow = typeof users.$inferSelect;
+export type PlanRow = typeof plans.$inferSelect;
+export type SubscriptionEventRow = typeof subscriptionEvents.$inferSelect;
 export type SessionRow = typeof sessions.$inferSelect;
 export type TourRow = typeof tours.$inferSelect;
 export type SceneRow = typeof scenes.$inferSelect;

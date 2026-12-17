@@ -16,6 +16,7 @@
     "test": "vitest run --dir test/unit",
     "test:integration": "RUN_INTEGRATION=1 vitest run --dir test/integration",
     "db:seed": "tsx scripts/seed.ts",
+    "admin:grant": "tsx scripts/grant-admin.ts",
     "samples:upload": "tsx scripts/upload-samples.ts"
   },
   "dependencies": {

@@ -1,0 +1,100 @@
+import { Link } from 'react-router-dom';
+import type { ReactNode } from 'react';
+import type { SubscriptionStatus } from '@btv/shared';
+import { pluralDays } from '../lib/format';
+import { useEntitlements } from '../lib/subscription';
+
+const STATUS_STYLE: Record<SubscriptionStatus, string> = {
+  trialing: 'bg-sky-500/15 text-sky-200',
+  active: 'bg-emerald-500/15 text-emerald-200',
+  expired: 'bg-red-500/15 text-red-200',
+  suspended: 'bg-slate-500/25 text-slate-300',
+};
+
+const STATUS_LABEL: Record<SubscriptionStatus, string> = {
+  trialing: 'Trial',
+  active: 'Active',
+  expired: 'Expired',
+  suspended: 'Suspended',
+};
+
+export function StatusBadge({ status }: { status: SubscriptionStatus }) {
+  return (
+    <span
+      className={`inline-block rounded-full px-2 py-0.5 text-xs font-medium ${STATUS_STYLE[status]}`}
+    >
+      {STATUS_LABEL[status]}
+    </span>
+  );
+}
+
+/** A feature the user's plan lacks: explains why and points at the Plans page. */
+export function UpgradeNote({ children }: { children: ReactNode }) {
+  return (
+    <p className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-sm text-amber-200">
+      {children}{' '}
+      <Link to="/app/plans" className="font-medium underline underline-offset-2">
+        View plans
+      </Link>
+    </p>
+  );
+}
+
+/** Trial countdown, expiry and suspension notices, shown at the top of every signed-in page. */
+export function SubscriptionBanner() {
+  const { subscription: sub } = useEntitlements();
+  if (!sub) return null;
+
+  let tone: 'info' | 'warn' | 'danger' | null = null;
+  let message: ReactNode = null;
+
+  if (sub.status === 'suspended') {
+    tone = 'danger';
+    message = 'Your account is suspended. Your tours are read-only. Please contact support.';
+  } else if (sub.status === 'expired') {
+    tone = 'danger';
+    message =
+      sub.storedStatus === 'trialing'
+        ? 'Your free trial has ended. Your tours are read-only until you choose a plan.'
+        : 'Your subscription has ended. Your tours are read-only until you renew.';
+  } else if (sub.status === 'trialing') {
+    const days = sub.daysLeft ?? 0;
+    tone = days <= 2 ? 'warn' : 'info';
+    message = (
+      <>
+        Free trial: <strong>{days === 0 ? 'ends today' : `${pluralDays(days)} left`}</strong>.
+      </>
+    );
+  } else if (sub.status === 'active' && sub.daysLeft !== null && sub.daysLeft <= 7) {
+    tone = 'warn';
+    message = (
+      <>
+        Your {sub.planName} plan ends in <strong>{pluralDays(sub.daysLeft)}</strong>.
+      </>
+    );
+  }
+  if (!tone) return null;
+
+  const style = {
+    info: 'border-sky-500/30 bg-sky-500/10 text-sky-100',
+    warn: 'border-amber-500/30 bg-amber-500/10 text-amber-100',
+    danger: 'border-red-500/30 bg-red-500/10 text-red-100',
+  }[tone];
+
+  return (
+    <div role="status" className={`border-b px-4 py-2 text-center text-sm ${style}`}>
+      {message}{' '}
+      {sub.requestedPlan ? (
+        <Link to="/app/plans" className="underline underline-offset-2">
+          Your plan request is waiting for approval
+        </Link>
+      ) : (
+        sub.status !== 'suspended' && (
+          <Link to="/app/plans" className="font-medium underline underline-offset-2">
+            Choose a plan
+          </Link>
+        )
+      )}
+    </div>
+  );
+}

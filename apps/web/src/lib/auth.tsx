@@ -64,3 +64,15 @@ export function RequireAuth({ children }: { children: ReactNode }) {
   }
   return <>{children}</>;
 }
+
+/** Admin pages: signed-in admins only; everyone else is sent back to their tours. */
+export function RequireAdmin({ children }: { children: ReactNode }) {
+  const me = useMe();
+  const location = useLocation();
+  if (me.isPending) return <FullPageSpinner />;
+  if (!me.data) {
+    return <Navigate to={`/admin/login?next=${encodeURIComponent(location.pathname)}`} replace />;
+  }
+  if (me.data.role !== 'admin') return <Navigate to="/app" replace />;
+  return <>{children}</>;
+}

@@ -16,14 +16,19 @@ import {
   appendToChain,
   detachFromChain,
   hotspots,
-  limitsForPlan,
   lockTour,
   scenes,
   storageKeys,
   tours,
 } from '@btv/core';
 import { badRequest, conflict, HttpError, limitReached } from '../errors.js';
-import { ah, currentUser, requireAuth } from '../middleware.js';
+import {
+  ah,
+  currentEntitlements,
+  currentUser,
+  requireAuth,
+  requireWriteAccess,
+} from '../middleware.js';
 import { loadOwnedScene, loadOwnedTour } from '../services/access.js';
 import { hotspotToDTO, sceneWithHotspotsToDTO } from '../services/dto.js';
 import { parse } from '../validate.js';
@@ -44,6 +49,7 @@ export function scenesRouter(deps: AppDeps): Router {
   const { db, storage, queue, config, logger } = deps;
   const router = Router();
   router.use(requireAuth);
+  router.use(requireWriteAccess);
 
   /** Step 1: reserve a scene and hand the browser a presigned POST straight to S3. */
   router.post(
@@ -53,7 +59,7 @@ export function scenesRouter(deps: AppDeps): Router {
       const user = currentUser(req);
       const input = parse(presignUploadSchema, req.body);
       const tour = await loadOwnedTour(db, input.tourId, user.id);
-      const limits = limitsForPlan(user.plan);
+      const limits = currentEntitlements(req).limits;
 
       if (input.size > limits.maxUploadBytes) {
         throw new HttpError(
@@ -135,7 +141,7 @@ export function scenesRouter(deps: AppDeps): Router {
           'We could not find the uploaded file. Please try uploading it again.',
         );
       }
-      const limits = limitsForPlan(user.plan);
+      const limits = currentEntitlements(req).limits;
       if (info.size <= 0 || info.size > limits.maxUploadBytes) {
         await storage.delete(scene.originalKey);
         throw new HttpError(413, 'file_too_large', 'The uploaded file exceeds the size limit.');
