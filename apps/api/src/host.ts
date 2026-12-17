@@ -23,6 +23,7 @@ import {
 } from '@btv/core';
 import { createSceneProcessor } from '@btv/worker';
 import { createApp, createRateLimiters, loadApiConfig } from './app.js';
+import { ensureAdminAccount } from './auth/ensure-admin.js';
 import { createInlineSceneQueue } from './inline-queue.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -117,9 +118,30 @@ async function connectDatabase(): Promise<void> {
     dbReady = true;
     logger.info('database migrations applied');
     await failStuckScenes({ maxAgeMs: 0 });
+    await bootstrapAdmin();
   } catch (err) {
     const cause = err instanceof Error && 'cause' in err ? err.cause : err;
     logger.error({ err: cause ?? err }, 'database unavailable; serving the site without it');
+  }
+}
+
+/**
+ * Optional first-admin bootstrap: when ADMIN_BOOTSTRAP_EMAIL and ADMIN_BOOTSTRAP_PASSWORD are set
+ * (in the host's environment, never in the repo) the account is created on start-up if missing.
+ * It is idempotent and keeps an existing password, so the two variables can be removed after
+ * the first successful start; the account stays.
+ */
+async function bootstrapAdmin(): Promise<void> {
+  const email = process.env.ADMIN_BOOTSTRAP_EMAIL?.trim();
+  const password = process.env.ADMIN_BOOTSTRAP_PASSWORD;
+  if (!email || !password) return;
+  try {
+    const result = await ensureAdminAccount(dbHandle.db, email, password);
+    logger.info({ email, result }, 'admin bootstrap');
+  } catch (err) {
+    // Not the error object: query errors can echo their parameters (including the password hash).
+    const cause = err instanceof Error && 'cause' in err ? err.cause : err;
+    logger.error({ email, code: (cause as { code?: string } | undefined)?.code }, 'admin bootstrap failed');
   }
 }
 

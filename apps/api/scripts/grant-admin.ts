@@ -15,7 +15,7 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { eq } from 'drizzle-orm';
 import { createDb, loadEnvFiles, users } from '@btv/core';
-import { hashPassword } from '../src/auth/password.js';
+import { ensureAdminAccount } from '../src/auth/ensure-admin.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 loadEnvFiles(resolve(here, '..'));
@@ -41,24 +41,12 @@ if (!url) {
 const { db, close } = createDb(url, { max: 1 });
 try {
   if (create && !revoke) {
-    const password = process.env.ADMIN_PASSWORD ?? '';
-    if (password.length < 10) {
-      console.error('Set ADMIN_PASSWORD (at least 10 characters) to create an account.');
-      process.exit(1);
-    }
-    const [existing] = await db.select({ id: users.id }).from(users).where(eq(users.email, email));
-    if (existing) {
-      console.info(`Account ${email} already exists; keeping its password.`);
-    } else {
-      await db.insert(users).values({
-        email,
-        passwordHash: await hashPassword(password),
-        role: 'admin',
-        plan: 'business',
-        subscriptionStatus: 'active',
-      });
-      console.info(`✓ created ${email}`);
-    }
+    const result = await ensureAdminAccount(db, email, process.env.ADMIN_PASSWORD ?? '');
+    console.info(
+      result === 'created'
+        ? `✓ created ${email}`
+        : `Account ${email} already exists; keeping its password.`,
+    );
   }
   const [user] = await db
     .update(users)

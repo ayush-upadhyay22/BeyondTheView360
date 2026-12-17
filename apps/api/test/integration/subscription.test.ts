@@ -4,6 +4,7 @@ import { eq } from 'drizzle-orm';
 import { CSRF_HEADER, CSRF_HEADER_VALUE } from '@btv/shared';
 import type { AdminOverviewDTO, AdminUserDetailDTO, AdminUserListDTO } from '@btv/shared';
 import { scenes, users } from '@btv/core';
+import { ensureAdminAccount } from '../../src/auth/ensure-admin.js';
 import { bootLight, integrationEnabled, signup, type LightStack } from './helpers.js';
 
 type Account = Awaited<ReturnType<typeof signup>>;
@@ -322,6 +323,32 @@ describe.skipIf(!integrationEnabled)('subscriptions, plan limits and the admin d
     } finally {
       await locked.close();
     }
+  });
+
+  it('bootstraps an admin account idempotently without touching an existing password', async () => {
+    const email = `boot-${Date.now()}@example.test`;
+    await expect(ensureAdminAccount(stack.db, email, 'short')).rejects.toThrow(/at least/);
+    expect(await ensureAdminAccount(stack.db, email, 'first-password-1')).toBe('created');
+    expect(await ensureAdminAccount(stack.db, email, 'another-password-2')).toBe('unchanged');
+
+    const login = async (password: string) =>
+      request(stack.app)
+        .post('/api/auth/login')
+        .set(CSRF_HEADER, CSRF_HEADER_VALUE)
+        .send({ email: email.toUpperCase(), password });
+    const ok = await login('first-password-1');
+    expect(ok.status).toBe(200);
+    expect(ok.body.user).toMatchObject({ role: 'admin' });
+    expect(ok.body.user.subscription).toMatchObject({ status: 'active', canEdit: true });
+    expect((await login('another-password-2')).status).toBe(401);
+
+    // An existing regular account is promoted, and keeps its own password.
+    const regular = await signup(stack.app, 'promote');
+    expect(await ensureAdminAccount(stack.db, regular.email, 'ignored-password-3')).toBe(
+      'promoted',
+    );
+    const [row] = await stack.db.select().from(users).where(eq(users.email, regular.email));
+    expect(row?.role).toBe('admin');
   });
 
   it('validates admin input and protects the dashboard from its own admin', async () => {
