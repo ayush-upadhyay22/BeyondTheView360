@@ -5,7 +5,7 @@ import { ErrorState, Spinner } from '../../components/feedback';
 import { StatusBadge } from '../../components/subscription';
 import { useAdminPlans, useAdminUsers, type AdminUserFilters } from '../../lib/admin';
 import { errorMessage } from '../../lib/api';
-import { formatDate, pluralDays } from '../../lib/format';
+import { formatDate, pluralDays, termLabel } from '../../lib/format';
 import { formatBytes } from '../../lib/upload';
 import { UserEditor } from './UserEditor';
 
@@ -239,9 +239,10 @@ export default function AdminUsers() {
                         {u.requestedPlan && (
                           <span
                             className="mt-0.5 block w-fit whitespace-nowrap rounded-full bg-sky-500/15 px-1.5 py-0.5 text-[10px] text-sky-200"
-                            title={`Requested ${u.requestedPlan}`}
+                            title={`Requested ${u.requestedPlan}${u.requestedMonths ? ` for ${termLabel(u.requestedMonths)}` : ''}`}
                           >
                             wants {u.requestedPlan}
+                            {u.requestedMonths ? ` · ${u.requestedMonths} mo` : ''}
                           </span>
                         )}
                       </td>

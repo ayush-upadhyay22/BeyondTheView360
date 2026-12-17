@@ -21,6 +21,7 @@ import {
   formatDateTime,
   isoToDateInput,
   pluralDays,
+  termLabel,
 } from '../../lib/format';
 
 const STATUS_OPTIONS: Record<SubscriptionStatus, string> = {
@@ -125,7 +126,14 @@ function UserForm({ user, plans }: { user: AdminUserDetailDTO; plans: AdminPlanD
         >
           <p className="flex-1 text-sky-100">
             Requested the <strong>{planName(user.requestedPlan)}</strong> plan
+            {user.requestedMonths && ` for ${termLabel(user.requestedMonths)}`}
             {user.planRequestedAt && ` on ${formatDate(user.planRequestedAt)}`}.
+            {user.requestedMonths && (
+              <span className="block text-xs text-sky-200/80">
+                Approving also sets the paid period to {termLabel(user.requestedMonths)} (added to
+                the current period if it is still running). Confirm that you received the payment.
+              </span>
+            )}
           </p>
           <button
             type="button"

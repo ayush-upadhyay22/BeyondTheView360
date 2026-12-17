@@ -415,10 +415,14 @@ are logged (pino redacts cookies, auth headers, passwords and credentials).
 - **Free trial.** Every new signup starts on the hidden `trial` plan for `TRIAL_DAYS` (default 7).
 - **Plans** are rows in the `plans` table (limits: tours, scenes per tour, max image size; features:
   floor plans, embedding, view analytics, auto-linking). Admins edit them at `/admin/plans`; changes
-  apply to everyone on the plan immediately. The migration seeds `trial`, `free` (legacy), `starter`,
-  `pro` and `business` with placeholder prices.
+  apply to everyone on the plan immediately. Migration 0003 seeded `trial`, `free` (legacy) and
+  placeholder `starter` / `pro` / `business`; migration 0004 hides those three and adds the two
+  public plans, **Design Studio** (3 tours, 30 scenes in total; ₹749 / 3 mo ₹2,229 / 12 mo ₹8,729)
+  and **Interior Studio** (6 tours, 60 scenes in total; ₹1,499 / ₹4,459 / ₹17,459). Plans can set a
+  pooled `maxTotalScenes` cap and 3- and 12-month prices (`termPrices`).
 - **Choosing a plan.** Users pick a plan at `/app/plans`. There is no payment provider yet, so this
-  is a _request_ that an admin approves in `/admin/users`.
+  is a _request_ (for 1, 3 or 12 months) that an admin approves in `/admin/users`. Approving also
+  sets the paid period to the requested term, or extends it if the same plan is still running.
 - **Expiry.** When a trial or paid period ends the account becomes read-only: tours can be viewed and
   deleted, not created or edited (HTTP 402 `subscription_inactive`). Status is derived from dates on
   every request, so no cron job is needed. Suspended accounts are read-only and their public tours

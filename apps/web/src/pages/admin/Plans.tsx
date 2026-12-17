@@ -19,9 +19,15 @@ interface FormState {
   name: string;
   description: string;
   price: string;
+  price3: string;
+  price12: string;
+  list1: string;
+  list3: string;
+  list12: string;
   currency: string;
   maxTours: string;
   maxScenesPerTour: string;
+  maxTotalScenes: string;
   maxUploadMb: string;
   features: PlanFeature[];
   isPublic: boolean;
@@ -33,9 +39,15 @@ const EMPTY: FormState = {
   name: '',
   description: '',
   price: '0',
+  price3: '',
+  price12: '',
+  list1: '',
+  list3: '',
+  list12: '',
   currency: 'USD',
   maxTours: '10',
-  maxScenesPerTour: '30',
+  maxScenesPerTour: '',
+  maxTotalScenes: '30',
   maxUploadMb: '25',
   features: [],
   isPublic: true,
@@ -48,9 +60,19 @@ function fromPlan(p: AdminPlanDTO): FormState {
     name: p.name,
     description: p.description,
     price: String(p.priceMonthlyCents / 100),
+    price3: p.termPrices['3'] ? String(p.termPrices['3'] / 100) : '',
+    price12: p.termPrices['12'] ? String(p.termPrices['12'] / 100) : '',
+    list1: p.listPrices['1'] ? String(p.listPrices['1'] / 100) : '',
+    list3: p.listPrices['3'] ? String(p.listPrices['3'] / 100) : '',
+    list12: p.listPrices['12'] ? String(p.listPrices['12'] / 100) : '',
     currency: p.currency,
     maxTours: String(p.limits.maxTours),
-    maxScenesPerTour: String(p.limits.maxScenesPerTour),
+    // With a pooled cap the per-tour limit is usually the same number; show it as "same as total".
+    maxScenesPerTour:
+      p.limits.maxTotalScenes && p.limits.maxScenesPerTour >= p.limits.maxTotalScenes
+        ? ''
+        : String(p.limits.maxScenesPerTour),
+    maxTotalScenes: p.limits.maxTotalScenes ? String(p.limits.maxTotalScenes) : '',
     maxUploadMb: String(p.limits.maxUploadBytes / MB),
     features: p.features,
     isPublic: p.isPublic,
@@ -64,10 +86,23 @@ function toBody(f: FormState) {
     name: f.name.trim(),
     description: f.description.trim(),
     priceMonthlyCents: Math.round((Number(f.price) || 0) * 100),
+    termPrices: {
+      ...(Number(f.price3) > 0 ? { '3': Math.round(Number(f.price3) * 100) } : {}),
+      ...(Number(f.price12) > 0 ? { '12': Math.round(Number(f.price12) * 100) } : {}),
+    },
+    listPrices: {
+      ...(Number(f.list1) > 0 ? { '1': Math.round(Number(f.list1) * 100) } : {}),
+      ...(Number(f.list3) > 0 ? { '3': Math.round(Number(f.list3) * 100) } : {}),
+      ...(Number(f.list12) > 0 ? { '12': Math.round(Number(f.list12) * 100) } : {}),
+    },
     currency: f.currency.trim().toUpperCase(),
     limits: {
       maxTours: Math.round(Number(f.maxTours)),
-      maxScenesPerTour: Math.round(Number(f.maxScenesPerTour)),
+      // Blank "per tour" = no separate per-tour limit, i.e. as many as the total allows.
+      maxScenesPerTour: Math.round(Number(f.maxScenesPerTour) || Number(f.maxTotalScenes)),
+      ...(Number(f.maxTotalScenes) > 0
+        ? { maxTotalScenes: Math.round(Number(f.maxTotalScenes)) }
+        : {}),
       maxUploadBytes: Math.round(Number(f.maxUploadMb) * MB),
     },
     features: f.features,
@@ -167,8 +202,18 @@ function PlanForm({
       </div>
 
       <fieldset className="grid gap-4 sm:grid-cols-3">
-        <legend className="label">Price (per month, display only)</legend>
-        {num('p-price', 'Amount', 'price', { min: 0, step: '0.01' })}
+        <legend className="label">Price (display only; charged outside the app for now)</legend>
+        {num('p-price', 'Per month', 'price', { min: 0, step: '0.01' })}
+        {num('p-price3', '3 months (optional)', 'price3', {
+          min: 0,
+          step: '0.01',
+          required: false,
+        })}
+        {num('p-price12', '12 months (optional)', 'price12', {
+          min: 0,
+          step: '0.01',
+          required: false,
+        })}
         <div>
           <label className="label" htmlFor="p-cur">
             Currency
@@ -186,9 +231,31 @@ function PlanForm({
       </fieldset>
 
       <fieldset className="grid gap-4 sm:grid-cols-3">
-        <legend className="label">Limits</legend>
+        <legend className="label">
+          Original prices (struck through, for an “X% off” offer; leave empty for none)
+        </legend>
+        {num('p-list1', 'Per month', 'list1', { min: 0, step: '0.01', required: false })}
+        {num('p-list3', '3 months', 'list3', { min: 0, step: '0.01', required: false })}
+        {num('p-list12', '12 months', 'list12', { min: 0, step: '0.01', required: false })}
+      </fieldset>
+
+      <fieldset className="grid gap-4 sm:grid-cols-3">
+        <legend className="label">
+          Limits (the image size limit is enforced but not shown to customers)
+        </legend>
         {num('p-tours', 'Tours', 'maxTours', { min: 1, max: 100000, step: 1 })}
-        {num('p-scenes', 'Scenes per tour', 'maxScenesPerTour', { min: 1, max: 10000, step: 1 })}
+        {num('p-total', 'Scenes across all tours', 'maxTotalScenes', {
+          min: 1,
+          max: 1000000,
+          step: 1,
+          required: !f.maxScenesPerTour,
+        })}
+        {num('p-scenes', 'Max scenes per tour (optional)', 'maxScenesPerTour', {
+          min: 1,
+          max: 1000000,
+          step: 1,
+          required: !f.maxTotalScenes,
+        })}
         {num('p-mb', 'Max image size (MB)', 'maxUploadMb', {
           min: MIN_UPLOAD_BYTES / MB,
           max: MAX_UPLOAD_BYTES / MB,
@@ -327,12 +394,26 @@ export default function AdminPlans() {
                   {formatPrice(p.priceMonthlyCents, p.currency)}
                 </span>
                 {p.priceMonthlyCents > 0 && <span className="text-slate-400"> / month</span>}
+                {p.listPrices['1'] && p.listPrices['1'] > p.priceMonthlyCents && (
+                  <span className="ml-2 text-xs text-slate-500 line-through">
+                    {formatPrice(p.listPrices['1'], p.currency)}
+                  </span>
+                )}
+                {(['3', '12'] as const).map(
+                  (t) =>
+                    p.termPrices[t] && (
+                      <span key={t} className="ml-3 text-slate-300">
+                        {formatPrice(p.termPrices[t]!, p.currency)}
+                        <span className="text-slate-400"> / {t} mo</span>
+                      </span>
+                    ),
+                )}
                 <span className="ml-3 text-slate-400">
                   {p.userCount} user{p.userCount === 1 ? '' : 's'}
                 </span>
               </p>
               <ul className="space-y-0.5 text-sm text-slate-300">
-                {planLimitLines(p).map((l) => (
+                {planLimitLines(p, { withUploadSize: true }).map((l) => (
                   <li key={l}>{l}</li>
                 ))}
               </ul>

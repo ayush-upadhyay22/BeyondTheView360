@@ -1,9 +1,10 @@
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import type { PlanDTO } from '@btv/shared';
+import type { BillingTerm, PlanDTO } from '@btv/shared';
 import { Spinner } from './feedback';
-import { PlanIncludes } from './subscription';
+import { PlanIncludes, PlanPrice, TermToggle } from './subscription';
 import { useMe } from '../lib/auth';
-import { formatPrice } from '../lib/format';
+import { commonTerms } from '../lib/format';
 import { usePlans } from '../lib/subscription';
 
 const FAQ = [
@@ -21,20 +22,23 @@ const FAQ = [
   },
   {
     q: 'Do the limits apply to every tour?',
-    a: 'Tours and scenes per tour are counted per account. The image size limit applies to each uploaded panorama.',
+    a: 'Tours and scenes are counted per account. Where a plan lists scenes across all tours, the total is shared by all your tours, so one big project can use more of it.',
   },
 ];
 
-function PricingCard({ plan, signedIn }: { plan: PlanDTO; signedIn: boolean }) {
+function PricingCard({
+  plan,
+  signedIn,
+  months,
+}: {
+  plan: PlanDTO;
+  signedIn: boolean;
+  months: BillingTerm;
+}) {
   return (
     <li className="card flex flex-col p-6" aria-label={plan.name}>
       <h3 className="text-lg font-semibold">{plan.name}</h3>
-      <p className="mt-2">
-        <span className="text-4xl font-semibold">
-          {formatPrice(plan.priceMonthlyCents, plan.currency)}
-        </span>
-        {plan.priceMonthlyCents > 0 && <span className="text-sm text-slate-400"> / month</span>}
-      </p>
+      <PlanPrice plan={plan} months={months} className="text-4xl" />
       {plan.description && <p className="mt-2 text-sm text-slate-400">{plan.description}</p>}
       <div className="mt-5">
         <PlanIncludes plan={plan} />
@@ -57,6 +61,9 @@ export function Pricing() {
   const plans = usePlans();
   const me = useMe();
   const signedIn = !!me.data;
+  const [chosen, setChosen] = useState<BillingTerm>(1);
+  const terms = commonTerms(plans.data ?? []);
+  const months = terms.includes(chosen) ? chosen : 1;
 
   if (plans.isError || (plans.data && plans.data.length === 0)) return null;
 
@@ -78,11 +85,20 @@ export function Pricing() {
             <Spinner size={28} />
           </div>
         ) : (
-          <ul className="mt-10 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-            {plans.data.map((p) => (
-              <PricingCard key={p.key} plan={p} signedIn={signedIn} />
-            ))}
-          </ul>
+          <>
+            <div className="mt-8 text-center">
+              <TermToggle terms={terms} value={months} onChange={setChosen} plans={plans.data} />
+            </div>
+            <ul
+              className={`mx-auto mt-8 grid gap-5 sm:grid-cols-2 ${
+                plans.data.length > 2 ? 'max-w-6xl lg:grid-cols-3' : 'max-w-3xl'
+              }`}
+            >
+              {plans.data.map((p) => (
+                <PricingCard key={p.key} plan={p} signedIn={signedIn} months={months} />
+              ))}
+            </ul>
+          </>
         )}
 
         <div className="mx-auto mt-14 max-w-3xl">

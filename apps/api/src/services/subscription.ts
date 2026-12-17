@@ -30,6 +30,7 @@ export type SubscriptionUser = Pick<
   | 'trialEndsAt'
   | 'currentPeriodEndsAt'
   | 'requestedPlan'
+  | 'requestedMonths'
   | 'createdAt'
 >;
 
@@ -78,6 +79,8 @@ export function toPlanDTO(p: PlanRow): PlanDTO {
     name: p.name,
     description: p.description,
     priceMonthlyCents: p.priceMonthlyCents,
+    termPrices: p.termPrices ?? {},
+    listPrices: p.listPrices ?? {},
     currency: p.currency,
     limits,
     features,
@@ -97,6 +100,7 @@ export function toSubscriptionDTO(user: SubscriptionUser, e: Entitlements): Subs
     daysLeft: e.daysLeft,
     canEdit: e.canEdit,
     requestedPlan: user.requestedPlan,
+    requestedMonths: user.requestedMonths,
   };
 }
 

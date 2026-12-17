@@ -19,6 +19,7 @@ import {
 } from 'drizzle-orm/pg-core';
 import { sql } from 'drizzle-orm';
 import {
+  BILLING_TERMS,
   HOTSPOT_KINDS,
   SCENE_STATUSES,
   SUBSCRIPTION_STATUSES,
@@ -26,6 +27,8 @@ import {
   USER_ROLES,
   type PlanFeature,
   type PlanLimits,
+  type PlanListPrices,
+  type PlanTermPrices,
   type View,
 } from '@btv/shared';
 
@@ -63,6 +66,10 @@ export const plans = pgTable('plans', {
   description: text('description').notNull().default(''),
   /** Display price only; no payment provider is connected yet. */
   priceMonthlyCents: integer('price_monthly_cents').notNull().default(0),
+  /** Prepaid 3 / 12 month prices (the 1 month price is `priceMonthlyCents`). */
+  termPrices: jsonb('term_prices').$type<PlanTermPrices>().notNull().default({}),
+  /** Original prices for a strike-through "X% off" display; purely cosmetic. */
+  listPrices: jsonb('list_prices').$type<PlanListPrices>().notNull().default({}),
   currency: text('currency').notNull().default('USD'),
   limits: jsonb('limits').$type<PlanLimits>().notNull(),
   features: jsonb('features').$type<PlanFeature[]>().notNull().default([]),
@@ -99,6 +106,8 @@ export const users = pgTable(
       onUpdate: 'cascade',
       onDelete: 'set null',
     }),
+    /** Term (months) of the pending request; the approval extends the paid period by this much. */
+    requestedMonths: integer('requested_months'),
     planRequestedAt: timestamp('plan_requested_at', { withTimezone: true }),
     ...timestamps,
   },
@@ -108,6 +117,10 @@ export const users = pgTable(
     check(
       'users_role_check',
       sql`${t.role} in (${sql.raw(USER_ROLES.map((r) => `'${r}'`).join(', '))})`,
+    ),
+    check(
+      'users_requested_months_check',
+      sql`${t.requestedMonths} is null or ${t.requestedMonths} in (${sql.raw(BILLING_TERMS.join(', '))})`,
     ),
     check(
       'users_subscription_status_check',

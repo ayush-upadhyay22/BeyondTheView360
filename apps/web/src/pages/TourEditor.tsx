@@ -43,6 +43,7 @@ import {
   useUpdateHotspot,
   useUpdateScene,
   useUpdateTour,
+  useTours,
 } from '../lib/queries';
 import { shareUrl } from '../lib/share';
 import { TourPlayer, type TourPlayerHandle } from '../viewer/TourPlayer';
@@ -130,6 +131,7 @@ export default function TourEditor() {
   const me = useMe();
   const { can, canEdit } = useEntitlements();
   const tourQuery = useTour(tourId);
+  const allTours = useTours();
   const updateTour = useUpdateTour(tourId);
   const updateScene = useUpdateScene(tourId);
   const deleteScene = useDeleteScene(tourId);
@@ -274,7 +276,18 @@ export default function TourEditor() {
   }
 
   const limits = me.data?.limits;
-  const remainingScenes = Math.max(0, (limits?.maxScenesPerTour ?? 0) - scenes.length);
+  // Plans can also cap scenes across all tours; the other tours' counts come from the list.
+  const totalCap = limits?.maxTotalScenes;
+  const usedTotal =
+    (allTours.data ?? []).filter((t) => t.id !== tourId).reduce((n, t) => n + t.sceneCount, 0) +
+    scenes.length;
+  const remainingScenes = Math.max(
+    0,
+    Math.min(
+      (limits?.maxScenesPerTour ?? 0) - scenes.length,
+      totalCap === undefined ? Infinity : totalCap - usedTotal,
+    ),
+  );
 
   function deleteSceneNow() {
     const s = deleting;
@@ -403,7 +416,9 @@ export default function TourEditor() {
           <div className="flex items-baseline justify-between">
             <h2 className="text-sm font-semibold">Scenes</h2>
             <span className="text-xs text-slate-500">
-              {scenes.length} / {limits?.maxScenesPerTour ?? '–'}
+              {totalCap === undefined
+                ? `${scenes.length} / ${limits?.maxScenesPerTour ?? '–'}`
+                : `${usedTotal} / ${totalCap} across tours`}
               {processing > 0 && ` · ${processing} processing`}
             </span>
           </div>

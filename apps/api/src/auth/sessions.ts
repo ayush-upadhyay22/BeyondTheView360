@@ -42,6 +42,7 @@ export async function findSessionUser(
       trialEndsAt: users.trialEndsAt,
       currentPeriodEndsAt: users.currentPeriodEndsAt,
       requestedPlan: users.requestedPlan,
+      requestedMonths: users.requestedMonths,
       planRequestedAt: users.planRequestedAt,
       createdAt: users.createdAt,
       updatedAt: users.updatedAt,

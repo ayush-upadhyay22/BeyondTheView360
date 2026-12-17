@@ -11,14 +11,25 @@ import type { View } from './schemas.js';
 export interface PlanLimits {
   maxTours: number;
   maxScenesPerTour: number;
+  /** Scenes (frames) across all of the user's tours. Absent = no overall cap. */
+  maxTotalScenes?: number;
   maxUploadBytes: number;
 }
+
+/** Prepaid price for 3 or 12 months, in the smallest currency unit. The 1-month price is `priceMonthlyCents`. */
+export type PlanTermPrices = { '3'?: number; '12'?: number };
+
+/** "Original" prices shown struck through next to the selling price, per term (months). */
+export type PlanListPrices = { '1'?: number; '3'?: number; '12'?: number };
 
 export interface PlanDTO {
   key: string;
   name: string;
   description: string;
   priceMonthlyCents: number;
+  termPrices: PlanTermPrices;
+  /** Optional original prices; shown only where higher than the selling price. */
+  listPrices: PlanListPrices;
   currency: string;
   limits: PlanLimits;
   features: PlanFeature[];
@@ -41,6 +52,8 @@ export interface SubscriptionDTO {
   /** False when the account is expired or suspended: content is read-only. */
   canEdit: boolean;
   requestedPlan: string | null;
+  /** Term (months) the user asked for with the pending request. */
+  requestedMonths: number | null;
 }
 
 export interface UserDTO {
@@ -85,6 +98,7 @@ export interface AdminUserDTO {
   currentPeriodEndsAt: string | null;
   daysLeft: number | null;
   requestedPlan: string | null;
+  requestedMonths: number | null;
   planRequestedAt: string | null;
   tourCount: number;
   /** Images (scenes) across all of the user's tours. */

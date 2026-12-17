@@ -1,6 +1,8 @@
 import { z } from 'zod';
 import {
   ALLOWED_UPLOAD_TYPES,
+  BILLING_TERMS,
+  type BillingTerm,
   MAX_FOV,
   MAX_UPLOAD_BYTES,
   MIN_FOV,
@@ -188,15 +190,29 @@ export const planKeySchema = z
 export const planLimitsSchema = z
   .object({
     maxTours: z.number().int().min(1).max(100_000),
-    maxScenesPerTour: z.number().int().min(1).max(10_000),
+    maxScenesPerTour: z.number().int().min(1).max(1_000_000),
+    maxTotalScenes: z.number().int().min(1).max(1_000_000).optional(),
     maxUploadBytes: z.number().int().min(MIN_UPLOAD_BYTES).max(MAX_UPLOAD_BYTES),
   })
   .strict();
+
+const priceCents = z.number().int().min(1).max(100_000_00);
+const termPricesSchema = z
+  .object({ '3': priceCents.optional(), '12': priceCents.optional() })
+  .strict()
+  .default({});
+
+const listPricesSchema = z
+  .object({ '1': priceCents.optional(), '3': priceCents.optional(), '12': priceCents.optional() })
+  .strict()
+  .default({});
 
 const planFieldsSchema = z.object({
   name: z.string().trim().min(1).max(60),
   description: z.string().trim().max(300).default(''),
   priceMonthlyCents: z.number().int().min(0).max(100_000_00).default(0),
+  termPrices: termPricesSchema,
+  listPrices: listPricesSchema,
   currency: z
     .string()
     .trim()
@@ -217,7 +233,16 @@ export const createPlanSchema = planFieldsSchema.extend({ key: planKeySchema }).
 export const updatePlanSchema = planFieldsSchema.partial().strict();
 export const planKeyParamSchema = z.object({ key: planKeySchema });
 
-export const requestPlanSchema = z.object({ plan: planKeySchema }).strict();
+export const billingTermSchema = z
+  .number()
+  .int()
+  .refine((m): m is BillingTerm => (BILLING_TERMS as readonly number[]).includes(m), {
+    message: 'Choose 1, 3 or 12 months',
+  });
+
+export const requestPlanSchema = z
+  .object({ plan: planKeySchema, months: billingTermSchema.default(1) })
+  .strict();
 
 const isoDate = z.string().datetime({ offset: true });
 

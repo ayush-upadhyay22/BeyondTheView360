@@ -1,9 +1,10 @@
-import type { PlanDTO } from '@btv/shared';
+import { useState } from 'react';
+import type { BillingTerm, PlanDTO } from '@btv/shared';
 import { PageShell } from '../components/Layout';
 import { ErrorState, InlineError, Spinner } from '../components/feedback';
-import { PlanIncludes, StatusBadge } from '../components/subscription';
+import { PlanIncludes, PlanPrice, StatusBadge, TermToggle } from '../components/subscription';
 import { errorMessage } from '../lib/api';
-import { formatDate, formatPrice, pluralDays } from '../lib/format';
+import { commonTerms, formatDate, pluralDays, termLabel } from '../lib/format';
 import {
   useCancelPlanRequest,
   useEntitlements,
@@ -44,14 +45,14 @@ function CurrentPlan() {
   );
 }
 
-function PlanCard({ plan }: { plan: PlanDTO }) {
+function PlanCard({ plan, months }: { plan: PlanDTO; months: BillingTerm }) {
   const { me, subscription: sub } = useEntitlements();
   const request = useRequestPlan();
   const cancel = useCancelPlanRequest();
   if (!me || !sub) return null;
 
   const isCurrent = me.plan === plan.key && sub.status === 'active';
-  const isRequested = sub.requestedPlan === plan.key;
+  const isRequested = sub.requestedPlan === plan.key && sub.requestedMonths === months;
   const suspended = sub.status === 'suspended';
 
   return (
@@ -67,12 +68,7 @@ function PlanCard({ plan }: { plan: PlanDTO }) {
           </span>
         )}
       </div>
-      <p className="mt-2">
-        <span className="text-3xl font-semibold">
-          {formatPrice(plan.priceMonthlyCents, plan.currency)}
-        </span>
-        {plan.priceMonthlyCents > 0 && <span className="text-sm text-slate-400"> / month</span>}
-      </p>
+      <PlanPrice plan={plan} months={months} />
       {plan.description && <p className="mt-2 text-sm text-slate-400">{plan.description}</p>}
 
       <div className="mt-4">
@@ -80,11 +76,7 @@ function PlanCard({ plan }: { plan: PlanDTO }) {
       </div>
 
       <div className="mt-auto pt-5">
-        {isCurrent ? (
-          <button type="button" className="btn-secondary w-full" disabled>
-            Your current plan
-          </button>
-        ) : isRequested ? (
+        {isRequested ? (
           <div className="space-y-2 text-center">
             <button type="button" className="btn-secondary w-full" disabled>
               Request sent
@@ -103,13 +95,15 @@ function PlanCard({ plan }: { plan: PlanDTO }) {
             type="button"
             className="btn-primary w-full"
             disabled={suspended || request.isPending}
-            onClick={() => request.mutate(plan.key)}
+            onClick={() => request.mutate({ plan: plan.key, months })}
           >
             {request.isPending
               ? 'Sending…'
-              : sub.requestedPlan
-                ? `Switch request to ${plan.name}`
-                : `Choose ${plan.name}`}
+              : isCurrent
+                ? `Renew for ${termLabel(months)}`
+                : sub.requestedPlan
+                  ? `Switch request to ${plan.name}`
+                  : `Choose ${plan.name}`}
           </button>
         )}
         {request.isError && <InlineError>{errorMessage(request.error)}</InlineError>}
@@ -121,6 +115,9 @@ function PlanCard({ plan }: { plan: PlanDTO }) {
 export default function Plans() {
   const plans = usePlans();
   const { subscription: sub } = useEntitlements();
+  const [chosen, setChosen] = useState<BillingTerm>(1);
+  const terms = commonTerms(plans.data ?? []);
+  const months = terms.includes(chosen) ? chosen : 1;
   const pending = sub?.requestedPlan ? plans.data?.find((p) => p.key === sub.requestedPlan) : null;
 
   return (
@@ -141,8 +138,9 @@ export default function Plans() {
             role="status"
             className="rounded-xl border border-sky-500/30 bg-sky-500/10 px-4 py-3 text-sm text-sky-100"
           >
-            You asked for the <strong>{pending.name}</strong> plan. We will activate it shortly and
-            it will appear here as soon as it is on.
+            You asked for the <strong>{pending.name}</strong> plan
+            {sub?.requestedMonths ? ` for ${termLabel(sub.requestedMonths)}` : ''}. We will activate
+            it shortly and it will appear here as soon as it is on.
           </p>
         )}
 
@@ -155,11 +153,14 @@ export default function Plans() {
         ) : plans.data.length === 0 ? (
           <p className="text-sm text-slate-400">No plans are available right now.</p>
         ) : (
-          <ul className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-            {plans.data.map((p) => (
-              <PlanCard key={p.key} plan={p} />
-            ))}
-          </ul>
+          <>
+            <TermToggle terms={terms} value={months} onChange={setChosen} plans={plans.data} />
+            <ul className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+              {plans.data.map((p) => (
+                <PlanCard key={p.key} plan={p} months={months} />
+              ))}
+            </ul>
+          </>
         )}
       </div>
     </PageShell>

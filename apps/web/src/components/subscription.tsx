@@ -1,7 +1,14 @@
 import { Link } from 'react-router-dom';
 import type { ReactNode } from 'react';
-import type { PlanDTO, SubscriptionStatus } from '@btv/shared';
-import { FEATURE_LIST, planLimitLines, pluralDays } from '../lib/format';
+import type { BillingTerm, PlanDTO, SubscriptionStatus } from '@btv/shared';
+import {
+  FEATURE_LIST,
+  formatPrice,
+  planLimitLines,
+  pluralDays,
+  termBreakdown,
+  termLabel,
+} from '../lib/format';
 import { useEntitlements } from '../lib/subscription';
 
 const STATUS_STYLE: Record<SubscriptionStatus, string> = {
@@ -25,6 +32,107 @@ export function StatusBadge({ status }: { status: SubscriptionStatus }) {
     >
       {STATUS_LABEL[status]}
     </span>
+  );
+}
+
+/** Picks the prepaid term (1 / 3 / 12 months) that every plan card then shows its price for. */
+export function TermToggle({
+  terms,
+  value,
+  onChange,
+  plans,
+}: {
+  terms: BillingTerm[];
+  value: BillingTerm;
+  onChange: (months: BillingTerm) => void;
+  plans: PlanDTO[];
+}) {
+  if (terms.length < 2) return null;
+  const bestSaving = (months: number) =>
+    Math.max(0, ...plans.map((p) => termBreakdown(p, months)?.savingPercent ?? 0));
+  return (
+    <div
+      role="radiogroup"
+      aria-label="Billing period"
+      className="mx-auto inline-flex rounded-full border border-white/10 bg-white/5 p-1"
+    >
+      {terms.map((m) => {
+        const saving = bestSaving(m);
+        const on = m === value;
+        return (
+          <button
+            key={m}
+            type="button"
+            role="radio"
+            aria-checked={on}
+            onClick={() => onChange(m)}
+            className={`rounded-full px-4 py-1.5 text-sm transition ${
+              on ? 'bg-brand-500 text-white' : 'text-slate-300 hover:text-white'
+            }`}
+          >
+            {termLabel(m)}
+            {saving > 0 && (
+              <span className={`ml-1.5 text-xs ${on ? 'text-white/90' : 'text-emerald-300'}`}>
+                Save {saving}%
+              </span>
+            )}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+/** A plan's price for the chosen term, with the per-month equivalent and the saving. */
+export function PlanPrice({
+  plan,
+  months,
+  className = 'text-3xl',
+}: {
+  plan: PlanDTO;
+  months: number;
+  className?: string;
+}) {
+  const b = termBreakdown(plan, months);
+  if (!b) {
+    return (
+      <p className="mt-2">
+        <span className={`${className} font-semibold`}>
+          {formatPrice(plan.priceMonthlyCents, plan.currency)}
+        </span>
+        {plan.priceMonthlyCents > 0 && <span className="text-sm text-slate-400"> / month</span>}
+      </p>
+    );
+  }
+  return (
+    <div className="mt-2">
+      {b.original && (
+        <p className="flex items-center gap-2 text-sm text-slate-400">
+          <s aria-label={`Original price ${formatPrice(b.original, plan.currency)}`}>
+            {formatPrice(b.original, plan.currency)}
+          </s>
+          <span className="rounded-full bg-amber-400/15 px-2 py-0.5 text-xs font-medium text-amber-200">
+            {b.offPercent}% OFF
+          </span>
+        </p>
+      )}
+      <p>
+        <span className={`${className} font-semibold`}>{formatPrice(b.total, plan.currency)}</span>
+        <span className="text-sm text-slate-400">
+          {months === 1 ? ' / month' : ` for ${termLabel(months)}`}
+        </span>
+      </p>
+      {months > 1 && (
+        <p className="mt-1 text-sm text-slate-400">
+          {formatPrice(b.perMonth, plan.currency)} / month
+          {b.savingPercent > 0 && (
+            <span className="ml-2 rounded-full bg-emerald-500/15 px-2 py-0.5 text-xs text-emerald-200">
+              Save {b.savingPercent}%
+            </span>
+          )}
+        </p>
+      )}
+    </div>
   );
 }
 

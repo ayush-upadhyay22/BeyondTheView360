@@ -73,13 +73,36 @@ export function scenesRouter(deps: AppDeps): Router {
       // One transaction: position = max + 1 (never a row count: deletes leave gaps) and the
       // walk-through arrows to/from the previous scene.
       const scene = await db.transaction(async (tx) => {
-        await lockTour(tx, tour.id);
+        if (limits.maxTotalScenes === undefined) {
+          await lockTour(tx, tour.id);
+        } else {
+          // The cap spans all of the user's tours: lock them all (in a fixed order, so two
+          // uploads cannot deadlock) so concurrent uploads cannot slip past it together.
+          await tx
+            .select({ id: tours.id })
+            .from(tours)
+            .where(eq(tours.ownerId, user.id))
+            .orderBy(tours.id)
+            .for('update');
+        }
         const [stats] = await tx
           .select({ n: count(), maxPos: max(scenes.position) })
           .from(scenes)
           .where(eq(scenes.tourId, tour.id));
         if ((stats?.n ?? 0) >= limits.maxScenesPerTour) {
           throw limitReached(`Your plan allows ${limits.maxScenesPerTour} scenes per tour.`);
+        }
+        if (limits.maxTotalScenes !== undefined) {
+          const [total] = await tx
+            .select({ n: count() })
+            .from(scenes)
+            .innerJoin(tours, eq(scenes.tourId, tours.id))
+            .where(eq(tours.ownerId, user.id));
+          if ((total?.n ?? 0) >= limits.maxTotalScenes) {
+            throw limitReached(
+              `Your plan allows ${limits.maxTotalScenes} scenes across all your tours.`,
+            );
+          }
         }
         const [inserted] = await tx
           .insert(scenes)

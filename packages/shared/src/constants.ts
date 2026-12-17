@@ -118,6 +118,10 @@ export const PLAN_FEATURE_LABELS: Record<PlanFeature, { label: string; descripti
   },
 };
 
+/** Prepaid periods (in months) a plan can be bought for. Prices per term are set on the plan. */
+export const BILLING_TERMS = [1, 3, 12] as const;
+export type BillingTerm = (typeof BILLING_TERMS)[number];
+
 /** Plan every new account starts on, for TRIAL_DAYS days. */
 export const TRIAL_PLAN_KEY = 'trial';
 export const DEFAULT_TRIAL_DAYS = 7;

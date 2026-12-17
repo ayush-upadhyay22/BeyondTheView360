@@ -55,11 +55,11 @@ Errors always have this shape:
 
 ## Plans and subscription
 
-| Method & path                      | Body       | Response                                                        |
-| ---------------------------------- | ---------- | --------------------------------------------------------------- |
-| `GET /api/plans`                   | —          | `{ plans: PlanDTO[] }` public plans only (public endpoint)      |
-| `POST /api/subscription/request`   | `{ plan }` | `200 { user }`; records a request for a public plan |
-| `DELETE /api/subscription/request` | —          | `200 { user }`; withdraws the pending request                   |
+| Method & path                      | Body                | Response                                                                                                                                                |
+| ---------------------------------- | ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /api/plans`                   | —                   | `{ plans: PlanDTO[] }` public plans only (public endpoint)                                                                                              |
+| `POST /api/subscription/request`   | `{ plan, months? }` | `200/201 { user }`; records a request for a public plan and a term (`1`, `3` or `12` months, default `1`); `400` if the plan has no price for that term |
+| `DELETE /api/subscription/request` | —                   | `200 { user }`; withdraws the pending request                                                                                                           |
 
 `UserDTO.subscription` has `status` (`trialing`, `active`, `expired`, `suspended`; derived from the
 stored status and the dates), `storedStatus`, `planName`, `trialEndsAt`, `currentPeriodEndsAt`, `daysLeft`, `canEdit`,

@@ -368,3 +368,20 @@ limit checks, so the UI and API cannot disagree.
 
 **D66. Legacy users are grandfathered** to `free` + `active` by the migration; only signups after the
 migration get a trial.
+
+**D67. Terms, not recurring billing.** Plans have a 1-month price (`priceMonthlyCents`) and optional
+3- and 12-month prices (`termPrices`). A request carries the term (`users.requestedMonths`);
+approving it sets `currentPeriodEndsAt` to that many calendar months from now, or from the current
+end if the same plan is still running (so renewals stack). An explicit end date typed by the admin
+wins. Prices are display-only until a payment provider is connected.
+
+**D68. Scene cap is pooled.** `limits.maxTotalScenes` (optional) caps scenes across all of a user's
+tours, next to the per-tour cap. Uploads take a row lock on all the user's tours (in id order) so
+concurrent uploads cannot exceed it. Design Studio (30) and Interior Studio (60) use it, with
+`maxScenesPerTour` set to the same number. Migration 0004 hides the placeholder `starter`, `pro` and
+`business` plans (not deleted: existing users keep them).
+
+**D69. "Original price" is data.** `plans.listPrices` (per term: 1, 3, 12) holds the struck-through price
+and is cosmetic only: the "X% OFF" badge shows where the list price is higher than the selling price.
+Migration 0005 sets it to 2x the selling price for the two launch plans (50% off). Ending the offer
+is an edit in `/admin/plans` (clear the fields), not a deploy.

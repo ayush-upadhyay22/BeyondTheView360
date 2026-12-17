@@ -18,7 +18,8 @@ export function usePlans() {
 export function useRequestPlan() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (plan: string) => post<{ user: UserDTO }>('/subscription/request', { plan }),
+    mutationFn: ({ plan, months }: { plan: string; months: number }) =>
+      post<{ user: UserDTO }>('/subscription/request', { plan, months }),
     onSuccess: ({ user }) => qc.setQueryData(meKey, user),
   });
 }

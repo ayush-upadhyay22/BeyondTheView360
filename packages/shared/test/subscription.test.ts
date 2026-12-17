@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   addDays,
+  addMonths,
+  requestPlanSchema,
   adminUpdateUserSchema,
   canEditWith,
   createPlanSchema,
@@ -102,5 +104,59 @@ describe('adminUpdateUserSchema', () => {
     expect(adminUpdateUserSchema.safeParse({ trialEndsAt: null }).success).toBe(true);
     expect(adminUpdateUserSchema.safeParse({ trialEndsAt: 'tomorrow' }).success).toBe(false);
     expect(adminUpdateUserSchema.safeParse({ extendTrialDays: 0 }).success).toBe(false);
+  });
+});
+
+describe('addMonths', () => {
+  it('adds calendar months and clamps to the end of shorter months', () => {
+    expect(addMonths(new Date('2026-12-17T12:00:00Z'), 1).toISOString()).toBe(
+      '2027-01-17T12:00:00.000Z',
+    );
+    expect(addMonths(new Date('2026-12-17T12:00:00Z'), 3).toISOString()).toBe(
+      '2027-03-17T12:00:00.000Z',
+    );
+    expect(addMonths(new Date('2026-12-17T12:00:00Z'), 12).toISOString()).toBe(
+      '2027-12-17T12:00:00.000Z',
+    );
+    expect(addMonths(new Date('2027-01-31T08:00:00Z'), 1).toISOString()).toBe(
+      '2027-02-28T08:00:00.000Z',
+    );
+    expect(addMonths(new Date('2028-01-31T08:00:00Z'), 1).toISOString()).toBe(
+      '2028-02-29T08:00:00.000Z',
+    );
+  });
+});
+
+describe('requestPlanSchema', () => {
+  it('defaults to one month and only accepts the sold terms', () => {
+    expect(requestPlanSchema.parse({ plan: 'design-studio' })).toEqual({
+      plan: 'design-studio',
+      months: 1,
+    });
+    expect(requestPlanSchema.parse({ plan: 'design-studio', months: 12 }).months).toBe(12);
+    expect(requestPlanSchema.safeParse({ plan: 'design-studio', months: 6 }).success).toBe(false);
+    expect(requestPlanSchema.safeParse({ plan: 'design-studio', months: 1.5 }).success).toBe(false);
+  });
+});
+
+describe('plan term prices and pooled scene limit', () => {
+  const base = {
+    key: 'x1',
+    name: 'X',
+    limits: {
+      maxTours: 1,
+      maxScenesPerTour: 5,
+      maxTotalScenes: 5,
+      maxUploadBytes: 2 * 1024 * 1024,
+    },
+    features: [],
+  };
+  it('accepts 3 and 12 month prices and rejects other terms', () => {
+    expect(
+      createPlanSchema.safeParse({ ...base, termPrices: { '3': 1000, '12': 3000 } }).success,
+    ).toBe(true);
+    expect(createPlanSchema.safeParse({ ...base, termPrices: { '6': 1000 } }).success).toBe(false);
+    expect(createPlanSchema.safeParse({ ...base, termPrices: { '3': 0 } }).success).toBe(false);
+    expect(createPlanSchema.parse(base).termPrices).toEqual({});
   });
 });

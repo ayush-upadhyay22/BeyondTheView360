@@ -28,6 +28,7 @@ export function planEntitlements(plan: PlanRow | null | undefined): {
     limits: {
       maxTours: num(l.maxTours, FALLBACK_LIMITS.maxTours),
       maxScenesPerTour: num(l.maxScenesPerTour, FALLBACK_LIMITS.maxScenesPerTour),
+      ...(num(l.maxTotalScenes, 0) > 0 ? { maxTotalScenes: num(l.maxTotalScenes, 0) } : {}),
       maxUploadBytes: num(l.maxUploadBytes, FALLBACK_LIMITS.maxUploadBytes),
     },
     features: (Array.isArray(plan.features) ? plan.features : []).filter((f): f is PlanFeature =>

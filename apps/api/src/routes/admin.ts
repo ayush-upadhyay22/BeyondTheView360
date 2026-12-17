@@ -18,6 +18,7 @@ import {
 import { alias } from 'drizzle-orm/pg-core';
 import {
   addDays,
+  addMonths,
   adminUpdateUserSchema,
   adminUserListQuerySchema,
   createPlanSchema,
@@ -98,6 +99,7 @@ function toAdminUserDTO(user: UserRow, plan: PlanRow | null, usage: UserUsage): 
     currentPeriodEndsAt: iso(user.currentPeriodEndsAt),
     daysLeft: daysLeft(fields),
     requestedPlan: user.requestedPlan,
+    requestedMonths: user.requestedMonths,
     planRequestedAt: iso(user.planRequestedAt),
     tourCount: usage.tourCount,
     sceneCount: usage.sceneCount,
@@ -347,7 +349,30 @@ export function adminRouter(deps: AppDeps): Router {
           }
           if (target.requestedPlan === input.plan) {
             patch.requestedPlan = null;
+            patch.requestedMonths = null;
             patch.planRequestedAt = null;
+            // Approving a request also grants the term the user asked for, unless the admin
+            // typed an end date. Renewing a running period of the same plan extends it.
+            if (target.requestedMonths && input.currentPeriodEndsAt === undefined) {
+              const running =
+                !planChanged &&
+                stored === 'active' &&
+                target.currentPeriodEndsAt &&
+                target.currentPeriodEndsAt > now;
+              patch.currentPeriodEndsAt = addMonths(
+                running ? target.currentPeriodEndsAt! : now,
+                target.requestedMonths,
+              );
+              events.push({
+                type: 'period_changed',
+                data: {
+                  field: 'currentPeriodEndsAt',
+                  from: iso(target.currentPeriodEndsAt),
+                  to: iso(patch.currentPeriodEndsAt),
+                  months: target.requestedMonths,
+                },
+              });
+            }
           }
         }
         if (
@@ -412,6 +437,7 @@ export function adminRouter(deps: AppDeps): Router {
         }
         if (input.clearRequest && target.requestedPlan) {
           patch.requestedPlan = null;
+          patch.requestedMonths = null;
           patch.planRequestedAt = null;
           events.push({ type: 'plan_request_dismissed', data: { plan: target.requestedPlan } });
         }

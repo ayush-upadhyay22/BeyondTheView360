@@ -2,7 +2,7 @@ import { Router, type Response } from 'express';
 import { asc, eq } from 'drizzle-orm';
 import { requestPlanSchema } from '@btv/shared';
 import { plans, users } from '@btv/core';
-import { conflict, forbidden, notFound } from '../errors.js';
+import { badRequest, forbidden, notFound } from '../errors.js';
 import { ah, currentEntitlements, currentUser, requireAuth } from '../middleware.js';
 import {
   loadPlan,
@@ -56,22 +56,33 @@ export function subscriptionRouter(deps: AppDeps): Router {
     ah(async (req, res) => {
       const user = currentUser(req);
       const e = currentEntitlements(req);
-      const { plan: key } = parse(requestPlanSchema, req.body);
+      const { plan: key, months } = parse(requestPlanSchema, req.body);
       if (e.status === 'suspended') {
         throw forbidden('Your account is suspended. Please contact support.');
       }
       const plan = await loadPlan(db, key);
       if (!plan?.isPublic) throw notFound('Plan');
-      if (e.status === 'active' && user.plan === key) {
-        throw conflict('already_on_plan', `You are already on the ${plan.name} plan.`);
+      // Asking for the plan you are on is a renewal / longer term, so it is allowed.
+      const price =
+        months === 1 ? plan.priceMonthlyCents : plan.termPrices?.[String(months) as '3' | '12'];
+      if (!price) {
+        throw badRequest(
+          `The ${plan.name} plan is not offered for ${months} month${months === 1 ? '' : 's'}.`,
+        );
       }
-      if (user.requestedPlan === key) return respond(user.id, res, 200);
+      if (user.requestedPlan === key && user.requestedMonths === months) {
+        return respond(user.id, res, 200);
+      }
       await db.transaction(async (tx) => {
         await tx
           .update(users)
-          .set({ requestedPlan: key, planRequestedAt: new Date() })
+          .set({ requestedPlan: key, requestedMonths: months, planRequestedAt: new Date() })
           .where(eq(users.id, user.id));
-        await recordEvent(tx, { userId: user.id, type: 'plan_requested', data: { plan: key } });
+        await recordEvent(tx, {
+          userId: user.id,
+          type: 'plan_requested',
+          data: { plan: key, months },
+        });
       });
       await respond(user.id, res, 201);
     }),
@@ -85,7 +96,7 @@ export function subscriptionRouter(deps: AppDeps): Router {
         await db.transaction(async (tx) => {
           await tx
             .update(users)
-            .set({ requestedPlan: null, planRequestedAt: null })
+            .set({ requestedPlan: null, requestedMonths: null, planRequestedAt: null })
             .where(eq(users.id, user.id));
           await recordEvent(tx, {
             userId: user.id,

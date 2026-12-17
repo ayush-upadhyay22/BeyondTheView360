@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import request from 'supertest';
 import { eq } from 'drizzle-orm';
-import { CSRF_HEADER, CSRF_HEADER_VALUE } from '@btv/shared';
+import { CSRF_HEADER, CSRF_HEADER_VALUE, addMonths } from '@btv/shared';
 import type { AdminOverviewDTO, AdminUserDetailDTO, AdminUserListDTO } from '@btv/shared';
 import { scenes, users } from '@btv/core';
 import { ensureAdminAccount } from '../../src/auth/ensure-admin.js';
@@ -169,6 +169,37 @@ describe.skipIf(!integrationEnabled)('subscriptions, plan limits and the admin d
     expect((await a.send('post', '/api/tours', { title: 'Two' })).status).toBe(201);
     expect((await a.agent.get(`/api/tours/${tourId}/stats`)).status).toBe(200);
     expect((await viewer.get(`/api/public/tours/${shareId}?embed=1`)).status).toBe(200);
+
+    // Everything customers see about a plan comes from the database: an admin edit through the
+    // API changes the public catalogue straight away, with no code change.
+    const priced = await admin.send('patch', `/api/admin/plans/${key}`, {
+      name: 'Tiny Plus',
+      priceMonthlyCents: 50000,
+      termPrices: { '3': 140000 },
+      listPrices: { '1': 100000 },
+      limits: {
+        maxTours: 7,
+        maxScenesPerTour: 40,
+        maxTotalScenes: 40,
+        maxUploadBytes: 2 * 1024 * 1024,
+      },
+    });
+    expect(priced.status).toBe(200);
+    const catalogue = (await viewer.get('/api/plans')).body.plans as {
+      key: string;
+      name: string;
+      priceMonthlyCents: number;
+      termPrices: object;
+      listPrices: object;
+      limits: object;
+    }[];
+    expect(catalogue.find((p) => p.key === key)).toMatchObject({
+      name: 'Tiny Plus',
+      priceMonthlyCents: 50000,
+      termPrices: { '3': 140000 },
+      listPrices: { '1': 100000 },
+      limits: { maxTours: 7, maxScenesPerTour: 40, maxTotalScenes: 40 },
+    });
   });
 
   it('makes expired and suspended accounts read-only', async () => {
@@ -238,27 +269,29 @@ describe.skipIf(!integrationEnabled)('subscriptions, plan limits and the admin d
     const a = await signup(stack.app);
     const plans = await a.agent.get('/api/plans');
     const keys = (plans.body.plans as { key: string }[]).map((p) => p.key);
-    expect(keys).toEqual(expect.arrayContaining(['starter', 'pro', 'business']));
+    expect(keys).toEqual(expect.arrayContaining(['design-studio', 'interior-studio']));
     expect(keys).not.toContain('trial');
+    expect(keys).not.toContain('pro'); // retired placeholder, hidden by migration 0004
 
     expect((await a.send('post', '/api/subscription/request', { plan: 'trial' })).status).toBe(404);
-    const req = await a.send('post', '/api/subscription/request', { plan: 'pro' });
+    expect((await a.send('post', '/api/subscription/request', { plan: 'pro' })).status).toBe(404);
+    const req = await a.send('post', '/api/subscription/request', { plan: 'design-studio' });
     expect(req.status).toBe(201);
-    expect(req.body.user.subscription.requestedPlan).toBe('pro');
+    expect(req.body.user.subscription.requestedPlan).toBe('design-studio');
 
     const pending = (
       await admin.agent.get('/api/admin/users').query({ requested: '1', query: a.email })
     ).body as AdminUserListDTO;
-    expect(pending.users[0]?.requestedPlan).toBe('pro');
+    expect(pending.users[0]?.requestedPlan).toBe('design-studio');
 
-    const approved = await patchUser(a, { plan: 'pro' });
+    const approved = await patchUser(a, { plan: 'design-studio' });
     expect(approved.body.user).toMatchObject({
-      plan: 'pro',
+      plan: 'design-studio',
       status: 'active',
       requestedPlan: null,
     });
     const me = (await a.agent.get('/api/auth/me')).body.user;
-    expect(me.limits.maxTours).toBeGreaterThan(3);
+    expect(me.limits).toMatchObject({ maxTours: 3, maxTotalScenes: 30 });
 
     const cancel = await a.send('delete', '/api/subscription/request');
     expect(cancel.status).toBe(200);
@@ -266,7 +299,7 @@ describe.skipIf(!integrationEnabled)('subscriptions, plan limits and the admin d
 
   it('lets an expired account clean up, renew the same plan, and not spam its history', async () => {
     const a = await signup(stack.app);
-    expect((await patchUser(a, { plan: 'pro' })).status).toBe(200);
+    expect((await patchUser(a, { plan: 'design-studio' })).status).toBe(200);
     const tour = (await a.send('post', '/api/tours', { title: 'Old' })).body.tour;
     await stack.db
       .update(users)
@@ -278,16 +311,159 @@ describe.skipIf(!integrationEnabled)('subscriptions, plan limits and the admin d
     expect((await a.send('post', '/api/tours', { title: 'Nope' })).status).toBe(402);
 
     // Asking twice for the same plan records one event; renewing it re-activates the account.
-    expect((await a.send('post', '/api/subscription/request', { plan: 'pro' })).status).toBe(201);
-    expect((await a.send('post', '/api/subscription/request', { plan: 'pro' })).status).toBe(200);
+    expect(
+      (await a.send('post', '/api/subscription/request', { plan: 'design-studio' })).status,
+    ).toBe(201);
+    expect(
+      (await a.send('post', '/api/subscription/request', { plan: 'design-studio' })).status,
+    ).toBe(200);
     const before = (await admin.agent.get(`/api/admin/users/${await userId(a)}`)).body
       .user as AdminUserDetailDTO;
     expect(before.events.filter((e) => e.type === 'plan_requested')).toHaveLength(1);
 
-    const renewed = await patchUser(a, { plan: 'pro' });
+    const renewed = await patchUser(a, { plan: 'design-studio' });
     expect(renewed.status).toBe(200);
-    expect(renewed.body.user).toMatchObject({ plan: 'pro', status: 'active', requestedPlan: null });
+    expect(renewed.body.user).toMatchObject({
+      plan: 'design-studio',
+      status: 'active',
+      requestedPlan: null,
+    });
     expect((await a.send('delete', `/api/tours/${tour.id}`)).status).toBe(204);
+  });
+
+  it('sells plans by term: pricing, request validation and the approved period', async () => {
+    const plans = (await (await signup(stack.app)).agent.get('/api/plans')).body.plans as {
+      key: string;
+      currency: string;
+      priceMonthlyCents: number;
+      termPrices: Record<string, number>;
+      listPrices: Record<string, number>;
+      limits: { maxTours: number; maxTotalScenes?: number };
+    }[];
+    const design = plans.find((p) => p.key === 'design-studio')!;
+    const interior = plans.find((p) => p.key === 'interior-studio')!;
+    expect(design).toMatchObject({
+      currency: 'INR',
+      priceMonthlyCents: 74900,
+      termPrices: { '3': 222900, '12': 872900 },
+      listPrices: { '1': 149800, '3': 445800, '12': 1745800 },
+      limits: { maxTours: 3, maxTotalScenes: 30 },
+    });
+    expect(interior).toMatchObject({
+      priceMonthlyCents: 149900,
+      termPrices: { '3': 445900, '12': 1745900 },
+      listPrices: { '1': 299800, '3': 891800, '12': 3491800 },
+      limits: { maxTours: 6, maxTotalScenes: 60 },
+    });
+
+    const a = await signup(stack.app);
+    // Only 1, 3 and 12 month terms exist; a plan must be sold for the term asked.
+    expect(
+      (await a.send('post', '/api/subscription/request', { plan: 'design-studio', months: 6 }))
+        .status,
+    ).toBe(400);
+    const only = `${key}m`;
+    expect(
+      (
+        await admin.send('post', '/api/admin/plans', {
+          key: only,
+          name: 'Monthly only',
+          priceMonthlyCents: 1000,
+          limits: { maxTours: 1, maxScenesPerTour: 1, maxUploadBytes: 2 * 1024 * 1024 },
+          features: [],
+          isPublic: true,
+        })
+      ).status,
+    ).toBe(201);
+    expect(
+      (await a.send('post', '/api/subscription/request', { plan: only, months: 3 })).status,
+    ).toBe(400);
+
+    const req = await a.send('post', '/api/subscription/request', {
+      plan: 'design-studio',
+      months: 3,
+    });
+    expect(req.status).toBe(201);
+    expect(req.body.user.subscription).toMatchObject({
+      requestedPlan: 'design-studio',
+      requestedMonths: 3,
+    });
+    // Same plan, other term: replaces the request instead of being ignored.
+    expect(
+      (await a.send('post', '/api/subscription/request', { plan: 'design-studio', months: 12 }))
+        .status,
+    ).toBe(201);
+    expect(
+      (await a.send('post', '/api/subscription/request', { plan: 'design-studio', months: 3 }))
+        .status,
+    ).toBe(201);
+
+    // Approving grants the requested term.
+    const approved = await patchUser(a, { plan: 'design-studio' });
+    expect(approved.status).toBe(200);
+    const ends = new Date(approved.body.user.currentPeriodEndsAt as string).getTime();
+    const expected = addMonths(new Date(), 3).getTime();
+    expect(Math.abs(ends - expected)).toBeLessThan(60_000);
+    expect(approved.body.user).toMatchObject({ requestedPlan: null, requestedMonths: null });
+
+    // Renewing while the period is still running extends it rather than restarting it.
+    expect(
+      (await a.send('post', '/api/subscription/request', { plan: 'design-studio', months: 1 }))
+        .status,
+    ).toBe(201);
+    const renewed = await patchUser(a, { plan: 'design-studio' });
+    expect(new Date(renewed.body.user.currentPeriodEndsAt as string).getTime()).toBeCloseTo(
+      addMonths(new Date(ends), 1).getTime(),
+      -4,
+    );
+
+    // An explicit date from the admin wins over the requested term.
+    expect(
+      (await a.send('post', '/api/subscription/request', { plan: 'design-studio', months: 12 }))
+        .status,
+    ).toBe(201);
+    const manual = new Date(Date.now() + 5 * 86_400_000).toISOString();
+    const fixed = await patchUser(a, { plan: 'design-studio', currentPeriodEndsAt: manual });
+    expect(fixed.body.user.currentPeriodEndsAt).toBe(manual);
+  });
+
+  it("caps scenes across all of a plan's tours, not just per tour", async () => {
+    const pooled = `${key}p`;
+    expect(
+      (
+        await admin.send('post', '/api/admin/plans', {
+          key: pooled,
+          name: 'Pooled',
+          limits: {
+            maxTours: 3,
+            maxScenesPerTour: 3,
+            maxTotalScenes: 3,
+            maxUploadBytes: 2 * 1024 * 1024,
+          },
+          features: [],
+          isPublic: false,
+        })
+      ).status,
+    ).toBe(201);
+    const a = await signup(stack.app);
+    expect((await patchUser(a, { plan: pooled })).status).toBe(200);
+    const t1 = (await a.send('post', '/api/tours', { title: 'One' })).body.tour.id as string;
+    const t2 = (await a.send('post', '/api/tours', { title: 'Two' })).body.tour.id as string;
+    const upload = (tourId: string) =>
+      a.send('post', '/api/scenes/presign', {
+        tourId,
+        filename: 'a.jpg',
+        contentType: 'image/jpeg',
+        size: 1024 * 1024,
+      });
+    expect((await upload(t1)).status).toBe(201);
+    expect((await upload(t1)).status).toBe(201);
+    expect((await upload(t2)).status).toBe(201);
+    // Each tour is under its own limit of 3, but the account is at its 3 in total.
+    const over = await upload(t2);
+    expect(over.status).toBe(402);
+    expect(over.body.error.code).toBe('plan_limit');
+    expect(over.body.error.message).toMatch(/across all your tours/);
   });
 
   it('lets only the emails in ADMIN_EMAILS into the admin area', async () => {
