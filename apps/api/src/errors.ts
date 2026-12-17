@@ -51,7 +51,7 @@ export function errorHandler(logger: Logger): ErrorRequestHandler {
       if (code === 'LIMIT_FILE_SIZE') {
         res
           .status(413)
-          .json(errorBody('file_too_large', 'This file is larger than the 100 MB upload limit.'));
+          .json(errorBody('file_too_large', 'This file is larger than the 25 MB upload limit.'));
         return;
       }
       res.status(400).json(errorBody('bad_request', 'The upload could not be read. Please try again.'));

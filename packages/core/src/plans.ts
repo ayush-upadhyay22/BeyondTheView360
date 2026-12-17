@@ -20,7 +20,7 @@ export function getPlans(): Record<string, PlanLimits> {
     free: {
       maxTours: intFromEnv('PLAN_FREE_MAX_TOURS', 3),
       maxScenesPerTour: intFromEnv('PLAN_FREE_MAX_SCENES_PER_TOUR', 20),
-      maxUploadBytes: intFromEnv('PLAN_FREE_MAX_UPLOAD_MB', 100) * MB,
+      maxUploadBytes: intFromEnv('PLAN_FREE_MAX_UPLOAD_MB', 25) * MB,
     },
   };
 }

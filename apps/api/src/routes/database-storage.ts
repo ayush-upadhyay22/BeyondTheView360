@@ -21,11 +21,11 @@ const TYPES: Record<string, string> = {
 };
 
 const ACCEPT = new Set<string>([...ALLOWED_UPLOAD_TYPES, FLOOR_PLAN_CONTENT_TYPE]);
-// 100 MB at 512 KB per chunk is ~200 requests; allow headroom.
+// 25 MB at 512 KB per chunk is ~50 requests; allow headroom.
 const MAX_CHUNKS = 256;
 // Still accept the 4 MB chunks sent by browsers that loaded an older build.
 const MAX_CHUNK_BYTES = 4 * 1024 * 1024 + 64 * 1024;
-const MAX_FILE_BYTES = 100 * 1024 * 1024;
+const MAX_FILE_BYTES = 25 * 1024 * 1024;
 
 const upload = multer({
   storage: multer.diskStorage({
@@ -63,7 +63,7 @@ function receiveFile(req: Request, res: Response, next: NextFunction): void {
     if (err instanceof multer.MulterError) {
       if (err.code === 'LIMIT_FILE_SIZE') {
         next(
-          new HttpError(413, 'file_too_large', 'This file is larger than the 100 MB upload limit.'),
+          new HttpError(413, 'file_too_large', 'This file is larger than the 25 MB upload limit.'),
         );
         return;
       }

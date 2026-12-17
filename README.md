@@ -189,7 +189,7 @@ development). Production must provide real values via the environment.
 | `UPLOAD_URL_TTL_SECONDS`                    | api                  | `900`                     | Lifetime of presigned upload forms                                                        |
 | `PLAN_FREE_MAX_TOURS`                       | api                  | `3`                       | Free plan: tours per user                                                                 |
 | `PLAN_FREE_MAX_SCENES_PER_TOUR`             | api                  | `20`                      | Free plan: scenes per tour                                                                |
-| `PLAN_FREE_MAX_UPLOAD_MB`                   | api                  | `100`                     | Free plan: max image size                                                                 |
+| `PLAN_FREE_MAX_UPLOAD_MB`                   | api                  | `25`                      | Free plan: max image size                                                                 |
 | `JOB_ATTEMPTS` / `JOB_BACKOFF_MS`           | api, worker          | `3` / `5000`              | Retry policy (exponential backoff)                                                        |
 | `WORKER_CONCURRENCY`                        | worker               | `2`                       | Jobs processed in parallel per worker                                                     |
 | `MAX_INPUT_PIXELS`                          | worker               | `268435456`               | Decompression-bomb guard (width × height)                                                 |
