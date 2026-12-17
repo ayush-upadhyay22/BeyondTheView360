@@ -146,7 +146,11 @@ function errorFromXhr(xhr: XMLHttpRequest): StorageUploadError {
     /* ignore non-JSON */
   }
   if (xhr.status === 413) {
-    return new StorageUploadError('This file is too large to upload.', 'file_too_large', 413);
+    return new StorageUploadError(
+      'The server or a proxy in front of it rejected the upload as too large (HTTP 413).',
+      'file_too_large',
+      413,
+    );
   }
   if (xhr.status === 0) {
     return new StorageUploadError(

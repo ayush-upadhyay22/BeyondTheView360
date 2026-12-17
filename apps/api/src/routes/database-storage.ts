@@ -8,7 +8,6 @@ import { DatabaseStorageDriver } from '@btv/core';
 import {
   ALLOWED_UPLOAD_TYPES,
   FLOOR_PLAN_CONTENT_TYPE,
-  UPLOAD_CHUNK_BYTES,
   normalizeUploadContentType,
 } from '@btv/shared';
 import { badRequest, conflict, HttpError, notFound } from '../errors.js';
@@ -22,7 +21,10 @@ const TYPES: Record<string, string> = {
 };
 
 const ACCEPT = new Set<string>([...ALLOWED_UPLOAD_TYPES, FLOOR_PLAN_CONTENT_TYPE]);
-const MAX_CHUNKS = 32;
+// 100 MB at 512 KB per chunk is ~200 requests; allow headroom.
+const MAX_CHUNKS = 256;
+// Still accept the 4 MB chunks sent by browsers that loaded an older build.
+const MAX_CHUNK_BYTES = 4 * 1024 * 1024 + 64 * 1024;
 const MAX_FILE_BYTES = 100 * 1024 * 1024;
 
 const upload = multer({
@@ -105,7 +107,7 @@ export function databaseStorageRouter(storage: DatabaseStorageDriver): Router {
           ) {
             throw badRequest('Invalid upload chunk.');
           }
-          if (file.size > UPLOAD_CHUNK_BYTES + 64 * 1024) {
+          if (file.size > MAX_CHUNK_BYTES) {
             throw badRequest('Upload chunk is too large.');
           }
         }

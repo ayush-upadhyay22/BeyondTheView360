@@ -22,8 +22,11 @@ export const BACK_ARROW_YAW = 180;
 
 export const ALLOWED_UPLOAD_TYPES = ['image/jpeg', 'image/png', 'image/webp'] as const;
 
-/** Browser → API database storage: keep each request small so free hosts do not time out. */
-export const UPLOAD_CHUNK_BYTES = 4 * 1024 * 1024;
+/**
+ * Browser → API database storage: keep each request small so free hosts do not time out and so
+ * it fits under reverse proxies that cap request bodies at 1 MB (the nginx default).
+ */
+export const UPLOAD_CHUNK_BYTES = 512 * 1024;
 export type AllowedUploadType = (typeof ALLOWED_UPLOAD_TYPES)[number];
 
 /**
