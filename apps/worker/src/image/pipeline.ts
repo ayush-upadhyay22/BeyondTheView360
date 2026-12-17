@@ -1,5 +1,10 @@
 import sharp from 'sharp';
-import { equirectCanvasSize, THUMBNAIL_WIDTH, variantWidthsFor } from '@btv/shared';
+import {
+  equirectCanvasSize,
+  isStackedStereo,
+  THUMBNAIL_WIDTH,
+  variantWidthsFor,
+} from '@btv/shared';
 import { PermanentError } from '../errors.js';
 import { assertPanoramaDimensions, detectImageType, orientedDimensions } from './validate.js';
 
@@ -73,7 +78,11 @@ export async function processPanorama(
   }
   const { width, height } = orientedDimensions(meta);
   assertPanoramaDimensions({ width, height });
-  const canvas = equirectCanvasSize(width, height, opts.maxOutputWidth);
+  // Over/under stereo 360 (square, two 2:1 frames stacked): keep only the left-eye half.
+  const stereo = isStackedStereo({ width, height });
+  const canvas = stereo
+    ? equirectCanvasSize(width, Math.floor(height / 2), opts.maxOutputWidth)
+    : equirectCanvasSize(width, height, opts.maxOutputWidth);
   await report(15);
 
   // rotate() disables JPEG shrink-on-load, which OOMs 8K files on 512 MB hosts.
@@ -83,14 +92,25 @@ export async function processPanorama(
 
   /** Letterbox onto 2:1 so a 4:1 phone pan or a 4:3 export is not stretched on the sphere. */
   const toEquirect = (w: number, h: number) =>
-    input().resize({
-      width: w,
-      height: h,
-      fit: 'contain',
-      background: { r: 11, g: 18, b: 32 },
-      kernel: 'lanczos3',
-      fastShrinkOnLoad: true,
-    });
+    stereo
+      ? // Resize the whole stack first (keeps JPEG shrink-on-load), then cut the top eye out.
+        input()
+          .resize({
+            width: w,
+            height: h * 2,
+            fit: 'fill',
+            kernel: 'lanczos3',
+            fastShrinkOnLoad: true,
+          })
+          .extract({ left: 0, top: 0, width: w, height: h })
+      : input().resize({
+          width: w,
+          height: h,
+          fit: 'contain',
+          background: { r: 11, g: 18, b: 32 },
+          kernel: 'lanczos3',
+          fastShrinkOnLoad: true,
+        });
 
   const widths = variantWidthsFor(canvas.width);
   const variants: ProcessedPanorama['variants'] = [];
@@ -114,10 +134,7 @@ export async function processPanorama(
     const thumbnail = await toEquirect(THUMBNAIL_WIDTH, THUMBNAIL_WIDTH / 2)
       .jpeg({ quality: 84, mozjpeg: true })
       .toBuffer();
-    const placeholder = await toEquirect(48, 24)
-      .blur(1.2)
-      .webp({ quality: 40 })
-      .toBuffer();
+    const placeholder = await toEquirect(48, 24).blur(1.2).webp({ quality: 40 }).toBuffer();
     await report(95);
 
     return {

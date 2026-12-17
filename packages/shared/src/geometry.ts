@@ -69,8 +69,24 @@ export function equirectCanvasSize(
   return { width: even, height: even / 2 };
 }
 
+/**
+ * Over/under stereoscopic 360 exports stack two 2:1 equirectangular frames (left eye on top,
+ * right eye below) into a square image. A square can never be a mono equirect, so treat it as
+ * a stacked pair and use only the top (left-eye) half.
+ */
+export function isStackedStereo({ width, height }: { width: number; height: number }): boolean {
+  if (!width || !height) return false;
+  return Math.abs(width / height - 1) <= 0.02;
+}
+
 /** Throws a user-facing Error unless the image is a usable landscape panorama. */
-export function validatePanoramaDimensions({ width, height }: { width: number; height: number }): void {
+export function validatePanoramaDimensions({
+  width,
+  height,
+}: {
+  width: number;
+  height: number;
+}): void {
   if (!width || !height) {
     throw new Error('We could not read the image size. The file may be corrupted.');
   }

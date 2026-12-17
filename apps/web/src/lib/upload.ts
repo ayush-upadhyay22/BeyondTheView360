@@ -26,30 +26,74 @@ export function formatBytes(bytes: number): string {
   return `${(bytes / 1024 ** 3).toFixed(2)} GB`;
 }
 
-async function readImageSize(file: File): Promise<{ width: number; height: number } | null> {
-  try {
-    if (typeof createImageBitmap === 'function') {
-      const bmp = await createImageBitmap(file);
-      const size = { width: bmp.width, height: bmp.height };
-      bmp.close();
-      return size;
-    }
-  } catch {
-    /* fall through to HTMLImageElement */
+type ImageSize = { width: number; height: number };
+
+/** Pixel size from the first bytes of a JPEG/PNG/WebP file, without decoding the image. */
+export function sizeFromHeader(bytes: Uint8Array): ImageSize | null {
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const len = bytes.length;
+  // PNG: IHDR holds width/height at fixed offsets.
+  if (len >= 24 && view.getUint32(0) === 0x89504e47) {
+    return { width: view.getUint32(16), height: view.getUint32(20) };
   }
-  return new Promise((resolve) => {
-    const url = URL.createObjectURL(file);
-    const img = new Image();
-    img.onload = () => {
-      resolve({ width: img.naturalWidth, height: img.naturalHeight });
-      URL.revokeObjectURL(url);
-    };
-    img.onerror = () => {
-      URL.revokeObjectURL(url);
-      resolve(null);
-    };
-    img.src = url;
-  });
+  // JPEG: walk segments until a start-of-frame marker.
+  if (len > 4 && bytes[0] === 0xff && bytes[1] === 0xd8) {
+    let i = 2;
+    while (i + 9 < len) {
+      if (bytes[i] !== 0xff) {
+        i += 1;
+        continue;
+      }
+      const marker = bytes[i + 1]!;
+      if (marker === 0xff) {
+        i += 1;
+        continue;
+      }
+      if (marker === 0xd8 || marker === 0x01 || (marker >= 0xd0 && marker <= 0xd7)) {
+        i += 2;
+        continue;
+      }
+      const segment = view.getUint16(i + 2);
+      const isFrame = marker >= 0xc0 && marker <= 0xcf && ![0xc4, 0xc8, 0xcc].includes(marker);
+      if (isFrame) return { width: view.getUint16(i + 7), height: view.getUint16(i + 5) };
+      i += 2 + segment;
+    }
+    return null;
+  }
+  // WebP: RIFF container with VP8 / VP8L / VP8X chunk.
+  const tag = (o: number) => String.fromCharCode(...bytes.subarray(o, o + 4));
+  if (len >= 30 && tag(0) === 'RIFF' && tag(8) === 'WEBP') {
+    const kind = tag(12);
+    if (kind === 'VP8X') {
+      const w = 1 + (bytes[24]! | (bytes[25]! << 8) | (bytes[26]! << 16));
+      const h = 1 + (bytes[27]! | (bytes[28]! << 8) | (bytes[29]! << 16));
+      return { width: w, height: h };
+    }
+    if (kind === 'VP8L') {
+      const bits = view.getUint32(21, true);
+      return { width: (bits & 0x3fff) + 1, height: ((bits >> 14) & 0x3fff) + 1 };
+    }
+    if (kind === 'VP8 ') {
+      return {
+        width: view.getUint16(26, true) & 0x3fff,
+        height: view.getUint16(28, true) & 0x3fff,
+      };
+    }
+  }
+  return null;
+}
+
+/**
+ * Reads the pixel size from the file header. Never decodes the image: an 8192×8192 JPEG is
+ * ~270 MB as a bitmap and makes some browsers fail, which wrongly blocked valid uploads.
+ */
+async function readImageSize(file: File): Promise<ImageSize | null> {
+  try {
+    const head = new Uint8Array(await file.slice(0, 1024 * 1024).arrayBuffer());
+    return sizeFromHeader(head);
+  } catch {
+    return null;
+  }
 }
 
 /** Client-side pre-checks; the worker re-validates everything from the actual bytes. */
@@ -59,7 +103,7 @@ export async function precheckFile(file: File, maxBytes: number): Promise<string
     return `File is ${formatBytes(file.size)}; the limit is ${formatBytes(maxBytes)}.`;
   }
   const size = await readImageSize(file);
-  if (!size) return 'We could not read this image. The file may be corrupted.';
+  if (!size) return null; // unknown layout: let the server validate the real bytes
   try {
     validatePanoramaDimensions(size);
   } catch (err) {
@@ -137,9 +181,7 @@ function postForm(
       reject(new StorageUploadError('Upload failed. Check your connection and try again.'));
     xhr.ontimeout = () =>
       reject(
-        new StorageUploadError(
-          'The upload timed out. Try a 4K export or a stronger connection.',
-        ),
+        new StorageUploadError('The upload timed out. Try a 4K export or a stronger connection.'),
       );
     xhr.onabort = () => reject(new DOMException('Upload cancelled', 'AbortError'));
     const onAbort = () => xhr.abort();
@@ -177,7 +219,7 @@ async function postChunked(
 ): Promise<void> {
   const total = Math.max(1, Math.ceil(file.size / UPLOAD_CHUNK_BYTES));
   let restart = 0;
-  for (let i = 0; i < total; ) {
+  for (let i = 0; i < total;) {
     const start = i * UPLOAD_CHUNK_BYTES;
     const part = file.slice(start, Math.min(file.size, start + UPLOAD_CHUNK_BYTES));
     const form = buildForm(
@@ -191,13 +233,7 @@ async function postChunked(
       filename,
     );
     try {
-      await postForm(
-        upload.url,
-        form,
-        (frac) => onProgress((i + frac) / total),
-        signal,
-        90_000,
-      );
+      await postForm(upload.url, form, (frac) => onProgress((i + frac) / total), signal, 90_000);
       i += 1;
     } catch (err) {
       if (signal?.aborted) throw err;

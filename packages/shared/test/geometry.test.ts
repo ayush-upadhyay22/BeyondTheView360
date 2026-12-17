@@ -4,6 +4,7 @@ import {
   equirectCanvasSize,
   normalizeYaw,
   uvToYawPitch,
+  isStackedStereo,
   validatePanoramaDimensions,
   vectorToYawPitch,
   yawPitchToVector,
@@ -62,6 +63,13 @@ describe('geometry', () => {
     expect(() => validatePanoramaDimensions({ width: 2048, height: 1024 })).not.toThrow();
     expect(() => validatePanoramaDimensions({ width: 2000, height: 3000 })).toThrow(/portrait/);
     expect(() => validatePanoramaDimensions({ width: 16, height: 8 })).toThrow(/too small/);
+  });
+
+  it('detects over/under stereo squares but not mono panoramas', () => {
+    expect(isStackedStereo({ width: 8192, height: 8192 })).toBe(true);
+    expect(isStackedStereo({ width: 4096, height: 4000 })).toBe(false);
+    expect(isStackedStereo({ width: 8192, height: 4096 })).toBe(false);
+    expect(isStackedStereo({ width: 0, height: 0 })).toBe(false);
   });
 
   it('measures angular distance', () => {

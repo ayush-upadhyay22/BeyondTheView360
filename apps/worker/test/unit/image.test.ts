@@ -44,7 +44,9 @@ describe('validatePanoramaDimensions', () => {
   it('rejects portraits, thumbnails and extreme strips', () => {
     expect(() => validatePanoramaDimensions({ width: 2000, height: 3000 })).toThrow(/portrait/);
     expect(() => validatePanoramaDimensions({ width: 16, height: 8 })).toThrow(/too small/);
-    expect(() => validatePanoramaDimensions({ width: 30000, height: 1000 })).toThrow(/extremely wide/);
+    expect(() => validatePanoramaDimensions({ width: 30000, height: 1000 })).toThrow(
+      /extremely wide/,
+    );
   });
 
   it('swaps dimensions for rotated EXIF orientations', () => {
@@ -129,7 +131,9 @@ describe('processPanorama', () => {
 
   it('fails permanently for a portrait photo', async () => {
     const input = await solid(2000, 3000).jpeg().toBuffer();
-    await expect(processPanorama(input, { maxInputPixels: MAX_PIXELS })).rejects.toThrow(/portrait/);
+    await expect(processPanorama(input, { maxInputPixels: MAX_PIXELS })).rejects.toThrow(
+      /portrait/,
+    );
   });
 
   it('fails permanently for non-images and truncated files', async () => {
@@ -153,6 +157,34 @@ describe('processPanorama', () => {
     expect(out.width).toBe(4096);
     expect(out.height).toBe(2048);
     expect(out.variants.map((v) => v.width)).toEqual([1024, 2048, 4096]);
+  }, 30_000);
+
+  it('uses only the top (left-eye) half of an over/under stereo square', async () => {
+    const top = await solid(2048, 1024).raw().toBuffer(); // blue-ish left eye
+    const bottom = await sharp({
+      create: { width: 2048, height: 1024, channels: 3, background: { r: 220, g: 30, b: 30 } },
+    })
+      .raw()
+      .toBuffer();
+    const stack = await sharp(Buffer.concat([top, bottom]), {
+      raw: { width: 2048, height: 2048, channels: 3 },
+    })
+      .jpeg({ quality: 95 })
+      .toBuffer();
+
+    const out = await processPanorama(stack, { maxInputPixels: MAX_PIXELS, maxOutputWidth: 4096 });
+    expect(out.width).toBe(2048);
+    expect(out.height).toBe(1024);
+    const { data, info } = await sharp(out.variants.at(-1)!.data)
+      .raw()
+      .toBuffer({ resolveWithObject: true });
+    expect(info.height).toBe(1024);
+    // Every sampled row is the left-eye colour; no red from the right eye and no letterbox bars.
+    for (const row of [0, 512, 1023]) {
+      const i = (row * info.width + 1000) * info.channels;
+      expect(data[i + 2]!).toBeGreaterThan(150);
+      expect(data[i]!).toBeLessThan(100);
+    }
   }, 30_000);
 });
 
