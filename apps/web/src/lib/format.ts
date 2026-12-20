@@ -1,5 +1,6 @@
 import {
   BILLING_TERMS,
+  DEFAULT_PROJECT_EDITABLE_MONTHS,
   PLAN_FEATURES,
   PLAN_FEATURE_LABELS,
   type BillingTerm,
@@ -61,17 +62,19 @@ export function planLimitLines(
   { withUploadSize = false }: { withUploadSize?: boolean } = {},
 ): string[] {
   const { maxTours, maxScenesPerTour, maxTotalScenes, maxUploadBytes } = plan.limits;
-  // A pooled cap ("30 scenes across your tours") replaces the per-tour line when the per-tour
-  // limit is just the same number again.
+  const editableMonths = plan.limits.projectEditableMonths ?? DEFAULT_PROJECT_EDITABLE_MONTHS;
+  // A pooled cap ("30 scenes a month across your tours") replaces the per-tour line when the
+  // per-tour limit is just the same number again.
   const pooled = maxTotalScenes !== undefined && maxScenesPerTour >= maxTotalScenes;
   return [
-    `${maxTours.toLocaleString()} tour${maxTours === 1 ? '' : 's'}`,
+    `${maxTours.toLocaleString()} new tour${maxTours === 1 ? '' : 's'} per month`,
     pooled
-      ? `${maxTotalScenes.toLocaleString()} scenes across all tours`
+      ? `${maxTotalScenes.toLocaleString()} scenes per month across all tours`
       : `${maxScenesPerTour.toLocaleString()} scenes per tour`,
     ...(maxTotalScenes !== undefined && !pooled
-      ? [`${maxTotalScenes.toLocaleString()} scenes in total`]
+      ? [`${maxTotalScenes.toLocaleString()} new scenes per month`]
       : []),
+    `Each tour editable for ${termLabel(editableMonths)}`,
     ...(withUploadSize ? [`Images up to ${formatBytes(maxUploadBytes)}`] : []),
   ];
 }

@@ -16,6 +16,7 @@ const AdminLayout = lazy(() => import('./pages/admin/AdminLayout'));
 const AdminOverview = lazy(() => import('./pages/admin/Overview'));
 const AdminUsers = lazy(() => import('./pages/admin/Users'));
 const AdminPlans = lazy(() => import('./pages/admin/Plans'));
+const AdminIssues = lazy(() => import('./pages/admin/Issues'));
 const TourEditor = lazy(() => import('./pages/TourEditor'));
 const PublicTour = lazy(() => import('./pages/PublicTour'));
 const EmbedTour = lazy(() => import('./pages/EmbedTour'));
@@ -56,6 +57,7 @@ export function App() {
           <Route index element={<AdminOverview />} />
           <Route path="users" element={<AdminUsers />} />
           <Route path="plans" element={<AdminPlans />} />
+          <Route path="issues" element={<AdminIssues />} />
         </Route>
         <Route
           path="/app/tours/:tourId"

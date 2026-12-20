@@ -126,6 +126,20 @@ export type BillingTerm = (typeof BILLING_TERMS)[number];
 export const TRIAL_PLAN_KEY = 'trial';
 export const DEFAULT_TRIAL_DAYS = 7;
 
+/** Months a new tour (project) stays editable when its plan does not say otherwise. */
+export const DEFAULT_PROJECT_EDITABLE_MONTHS = 2;
+
+/** Problems the monthly usage check can raise for an admin to look at. */
+export const ADMIN_ISSUE_TYPES = [
+  'projects_over_limit',
+  'frames_over_limit',
+  'project_over_frame_limit',
+] as const;
+export type AdminIssueType = (typeof ADMIN_ISSUE_TYPES)[number];
+
+export const ADMIN_ISSUE_STATUSES = ['open', 'resolved'] as const;
+export type AdminIssueStatus = (typeof ADMIN_ISSUE_STATUSES)[number];
+
 export const MIN_UPLOAD_BYTES = 1024 * 1024;
 /** Hard ceiling of the upload pipeline (multer + nginx), whatever a plan says. */
 export const MAX_UPLOAD_BYTES = 25 * 1024 * 1024;

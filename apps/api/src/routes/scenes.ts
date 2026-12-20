@@ -1,10 +1,11 @@
 import { randomUUID } from 'node:crypto';
 import { Router } from 'express';
-import { and, count, eq, max, ne } from 'drizzle-orm';
+import { and, count, eq, gte, max, ne } from 'drizzle-orm';
 import {
   ALLOWED_UPLOAD_TYPES,
   createHotspotSchema,
   deleteSceneQuerySchema,
+  formatDay,
   MAX_HOTSPOTS_PER_SCENE,
   presignUploadSchema,
   updateSceneSchema,
@@ -29,7 +30,7 @@ import {
   requireAuth,
   requireWriteAccess,
 } from '../middleware.js';
-import { loadOwnedScene, loadOwnedTour } from '../services/access.js';
+import { assertTourEditable, loadOwnedScene, loadOwnedTour } from '../services/access.js';
 import { hotspotToDTO, sceneWithHotspotsToDTO } from '../services/dto.js';
 import { parse } from '../validate.js';
 import type { AppDeps } from '../deps.js';
@@ -59,7 +60,8 @@ export function scenesRouter(deps: AppDeps): Router {
       const user = currentUser(req);
       const input = parse(presignUploadSchema, req.body);
       const tour = await loadOwnedTour(db, input.tourId, user.id);
-      const limits = currentEntitlements(req).limits;
+      assertTourEditable(tour);
+      const { limits, cycle } = currentEntitlements(req);
 
       if (input.size > limits.maxUploadBytes) {
         throw new HttpError(
@@ -97,10 +99,10 @@ export function scenesRouter(deps: AppDeps): Router {
             .select({ n: count() })
             .from(scenes)
             .innerJoin(tours, eq(scenes.tourId, tours.id))
-            .where(eq(tours.ownerId, user.id));
+            .where(and(eq(tours.ownerId, user.id), gte(scenes.createdAt, cycle.start)));
           if ((total?.n ?? 0) >= limits.maxTotalScenes) {
             throw limitReached(
-              `Your plan allows ${limits.maxTotalScenes} scenes across all your tours.`,
+              `Your plan allows ${limits.maxTotalScenes} new scenes per month across all your tours. Your limit resets on ${formatDay(cycle.end)}.`,
             );
           }
         }
@@ -204,7 +206,8 @@ export function scenesRouter(deps: AppDeps): Router {
     deps.limiters.upload,
     ah(async (req, res) => {
       const { id } = parse(uuidParamSchema, req.params);
-      const { scene } = await loadOwnedScene(db, id, currentUser(req).id);
+      const { scene, tour } = await loadOwnedScene(db, id, currentUser(req).id);
+      assertTourEditable(tour);
       if (scene.status !== 'failed' && scene.status !== 'queued' && scene.status !== 'processing') {
         throw badRequest('Only failed or stuck scenes can be retried.');
       }
@@ -235,7 +238,8 @@ export function scenesRouter(deps: AppDeps): Router {
     ah(async (req, res) => {
       const { id } = parse(uuidParamSchema, req.params);
       const input = parse(updateSceneSchema, req.body);
-      const { scene } = await loadOwnedScene(db, id, currentUser(req).id);
+      const { scene, tour } = await loadOwnedScene(db, id, currentUser(req).id);
+      assertTourEditable(tour);
       const [updated] = await db
         .update(scenes)
         .set(input)
@@ -250,7 +254,8 @@ export function scenesRouter(deps: AppDeps): Router {
     ah(async (req, res) => {
       const { id } = parse(uuidParamSchema, req.params);
       const { relink } = parse(deleteSceneQuerySchema, req.query);
-      const { scene } = await loadOwnedScene(db, id, currentUser(req).id);
+      const { scene, tour } = await loadOwnedScene(db, id, currentUser(req).id);
+      assertTourEditable(tour);
       await db.transaction(async (tx) => {
         await lockTour(tx, scene.tourId);
         // With ?relink=1 the scenes before and after are connected so the walk is not broken.
@@ -270,7 +275,8 @@ export function scenesRouter(deps: AppDeps): Router {
     ah(async (req, res) => {
       const { id } = parse(uuidParamSchema, req.params);
       const input = parse(createHotspotSchema, req.body);
-      const { scene } = await loadOwnedScene(db, id, currentUser(req).id);
+      const { scene, tour } = await loadOwnedScene(db, id, currentUser(req).id);
+      assertTourEditable(tour);
 
       const [existing] = await db
         .select({ n: count() })

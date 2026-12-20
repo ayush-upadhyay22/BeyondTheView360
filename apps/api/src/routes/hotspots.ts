@@ -4,7 +4,7 @@ import { updateHotspotSchema, uuidParamSchema } from '@btv/shared';
 import { hotspots, scenes } from '@btv/core';
 import { badRequest, conflict } from '../errors.js';
 import { ah, currentUser, requireAuth, requireWriteAccess } from '../middleware.js';
-import { loadOwnedHotspot } from '../services/access.js';
+import { assertTourEditable, loadOwnedHotspot } from '../services/access.js';
 import { hotspotToDTO } from '../services/dto.js';
 import { parse } from '../validate.js';
 import type { AppDeps } from '../deps.js';
@@ -20,7 +20,8 @@ export function hotspotsRouter(deps: AppDeps): Router {
     ah(async (req, res) => {
       const { id } = parse(uuidParamSchema, req.params);
       const input = parse(updateHotspotSchema, req.body);
-      const { hotspot, scene } = await loadOwnedHotspot(db, id, currentUser(req).id);
+      const { hotspot, scene, tour } = await loadOwnedHotspot(db, id, currentUser(req).id);
+      assertTourEditable(tour);
 
       if (hotspot.kind !== 'info') {
         if (input.text !== undefined || input.imageUrl !== undefined) {
@@ -68,7 +69,8 @@ export function hotspotsRouter(deps: AppDeps): Router {
     '/:id',
     ah(async (req, res) => {
       const { id } = parse(uuidParamSchema, req.params);
-      const { hotspot } = await loadOwnedHotspot(db, id, currentUser(req).id);
+      const { hotspot, tour } = await loadOwnedHotspot(db, id, currentUser(req).id);
+      assertTourEditable(tour);
       await db.delete(hotspots).where(eq(hotspots.id, hotspot.id));
       res.status(204).end();
     }),

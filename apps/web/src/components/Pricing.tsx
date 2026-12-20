@@ -22,7 +22,11 @@ const FAQ = [
   },
   {
     q: 'Do the limits apply to every tour?',
-    a: 'Tours and scenes are counted per account. Where a plan lists scenes across all tours, the total is shared by all your tours, so one big project can use more of it.',
+    a: 'Tours and scenes are counted per account and reset every month on your billing date. Where a plan lists scenes across all tours, the monthly total is shared by all your tours, so one big project can use more of it. Any extra tours or scenes we grant you apply every month.',
+  },
+  {
+    q: 'How long can I edit a tour?',
+    a: 'Each tour stays editable for the period shown on your plan after you create it. After that it is frozen: it stays online and viewable, but can no longer be changed. Contact us if you need to edit a frozen tour and we will reopen it.',
   },
 ];
 

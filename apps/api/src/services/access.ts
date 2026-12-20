@@ -8,8 +8,8 @@ import {
   type SceneRow,
   type TourRow,
 } from '@btv/core';
-import type { TourVisibility } from '@btv/shared';
-import { notFound } from '../errors.js';
+import { isTourFrozen, type TourVisibility } from '@btv/shared';
+import { HttpError, notFound } from '../errors.js';
 
 /**
  * Core ownership rule: the resource must exist and belong to the user.
@@ -30,6 +30,15 @@ export function canViewTour(
   viewerId: string | undefined,
 ): boolean {
   return tour.visibility !== 'private' || (viewerId !== undefined && tour.ownerId === viewerId);
+}
+
+export const TOUR_FROZEN_MESSAGE =
+  'This project is frozen: its editing period has ended. Contact the admin to make it editable again.';
+
+/** Owners may still view and delete a frozen tour, but not change it; only an admin can reopen it. */
+export function assertTourEditable(tour: Pick<TourRow, 'editableUntil'>): void {
+  if (isTourFrozen(tour.editableUntil))
+    throw new HttpError(423, 'tour_frozen', TOUR_FROZEN_MESSAGE);
 }
 
 export async function loadOwnedTour(db: Database, tourId: string, userId: string) {

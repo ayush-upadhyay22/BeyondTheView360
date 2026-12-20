@@ -1,4 +1,6 @@
 import type {
+  AdminIssueStatus,
+  AdminIssueType,
   HotspotKind,
   PlanFeature,
   SceneStatus,
@@ -9,11 +11,15 @@ import type {
 import type { View } from './schemas.js';
 
 export interface PlanLimits {
+  /** New tours (projects) per monthly usage cycle. */
   maxTours: number;
+  /** Scenes one tour can hold, at any time. */
   maxScenesPerTour: number;
-  /** Scenes (frames) across all of the user's tours. Absent = no overall cap. */
+  /** Scenes (frames) uploaded per monthly usage cycle, across all tours. Absent = no monthly cap. */
   maxTotalScenes?: number;
   maxUploadBytes: number;
+  /** Months a new tour stays editable before it is frozen. Absent = DEFAULT_PROJECT_EDITABLE_MONTHS. */
+  projectEditableMonths?: number;
 }
 
 /** Prepaid price for 3 or 12 months, in the smallest currency unit. The 1-month price is `priceMonthlyCents`. */
@@ -105,11 +111,60 @@ export interface AdminUserDTO {
   sceneCount: number;
   /** Total size of those images as uploaded. */
   storageBytes: number;
+  /** Per-user bonus projects (tours) and frames (scenes) added on top of the plan. */
+  extraTours: number;
+  extraScenes: number;
+  createdAt: string;
+}
+
+/** What the user has used in the current monthly cycle (resets on the billing day). */
+export interface UsageDTO {
+  cycleStart: string;
+  cycleEnd: string;
+  toursCreated: number;
+  scenesUploaded: number;
+  maxTours: number;
+  /** Null when the plan has no monthly frame cap. */
+  maxTotalScenes: number | null;
+}
+
+export interface AdminTourDTO {
+  id: string;
+  title: string;
+  sceneCount: number;
+  editableUntil: string;
+  frozen: boolean;
   createdAt: string;
 }
 
 export interface AdminUserDetailDTO extends AdminUserDTO {
   events: SubscriptionEventDTO[];
+  tours: AdminTourDTO[];
+  usage: UsageDTO;
+}
+
+export interface AdminIssueDTO {
+  id: string;
+  userId: string;
+  userEmail: string;
+  tourId: string | null;
+  tourTitle: string | null;
+  type: AdminIssueType;
+  message: string;
+  data: Record<string, unknown>;
+  status: AdminIssueStatus;
+  /** Start of the usage cycle the issue was found in. */
+  cycleStart: string;
+  createdAt: string;
+  resolvedAt: string | null;
+  resolvedByEmail: string | null;
+}
+
+export interface AdminIssueListDTO {
+  issues: AdminIssueDTO[];
+  total: number;
+  page: number;
+  pageSize: number;
 }
 
 export interface AdminUserListDTO {
@@ -127,6 +182,7 @@ export interface AdminOverviewDTO {
   /** Trials ending within the next 3 days. */
   trialsEndingSoon: number;
   pendingRequests: number;
+  openIssues: number;
   totalTours: number;
   totalScenes: number;
   totalStorageBytes: number;
@@ -185,6 +241,9 @@ export interface TourSummaryDTO {
   sceneCount: number;
   viewCount: number;
   thumbnailUrl: string | null;
+  /** After this the tour is frozen (read-only) until an admin reopens it. */
+  editableUntil: string;
+  frozen: boolean;
   createdAt: string;
   updatedAt: string;
 }

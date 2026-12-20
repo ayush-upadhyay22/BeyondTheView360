@@ -236,6 +236,16 @@ export default function AdminUsers() {
                       </td>
                       <td className="px-4 py-3">
                         <span className="whitespace-nowrap">{u.planName}</span>
+                        {(u.extraTours > 0 || u.extraScenes > 0) && (
+                          <span className="mt-0.5 block w-fit whitespace-nowrap rounded-full bg-emerald-500/15 px-1.5 py-0.5 text-[10px] text-emerald-200">
+                            {[
+                              u.extraTours > 0 ? `+${u.extraTours} projects` : '',
+                              u.extraScenes > 0 ? `+${u.extraScenes} frames` : '',
+                            ]
+                              .filter(Boolean)
+                              .join(' · ')}
+                          </span>
+                        )}
                         {u.requestedPlan && (
                           <span
                             className="mt-0.5 block w-fit whitespace-nowrap rounded-full bg-sky-500/15 px-1.5 py-0.5 text-[10px] text-sky-200"

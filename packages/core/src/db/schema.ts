@@ -19,6 +19,8 @@ import {
 } from 'drizzle-orm/pg-core';
 import { sql } from 'drizzle-orm';
 import {
+  ADMIN_ISSUE_STATUSES,
+  ADMIN_ISSUE_TYPES,
   BILLING_TERMS,
   HOTSPOT_KINDS,
   SCENE_STATUSES,
@@ -101,6 +103,8 @@ export const users = pgTable(
     trialEndsAt: timestamp('trial_ends_at', { withTimezone: true }),
     /** End of the paid/assigned period; null means it does not end until an admin changes it. */
     currentPeriodEndsAt: timestamp('current_period_ends_at', { withTimezone: true }),
+    /** Day of month (1..31) the paid plan was purchased, so renewals return to it after short months (e.g. Feb). */
+    billingAnchorDay: integer('billing_anchor_day'),
     /** Plan the user asked for on the Plans page, waiting for an admin to approve it. */
     requestedPlan: text('requested_plan').references(() => plans.key, {
       onUpdate: 'cascade',
@@ -109,6 +113,11 @@ export const users = pgTable(
     /** Term (months) of the pending request; the approval extends the paid period by this much. */
     requestedMonths: integer('requested_months'),
     planRequestedAt: timestamp('plan_requested_at', { withTimezone: true }),
+    /** Per-user bonus projects (tours) and frames (scenes) granted on top of the plan. */
+    extraTours: integer('extra_tours').notNull().default(0),
+    extraScenes: integer('extra_scenes').notNull().default(0),
+    /** Last time the monthly usage check ran; it runs again once a new usage cycle has started. */
+    usageCheckedAt: timestamp('usage_checked_at', { withTimezone: true }).notNull().defaultNow(),
     ...timestamps,
   },
   (t) => [
@@ -125,6 +134,12 @@ export const users = pgTable(
     check(
       'users_subscription_status_check',
       sql`${t.subscriptionStatus} in (${sql.raw(SUBSCRIPTION_STATUSES.map((x) => `'${x}'`).join(', '))})`,
+    ),
+    check('users_extra_tours_check', sql`${t.extraTours} >= 0`),
+    check('users_extra_scenes_check', sql`${t.extraScenes} >= 0`),
+    check(
+      'users_billing_anchor_day_check',
+      sql`${t.billingAnchorDay} is null or (${t.billingAnchorDay} >= 1 and ${t.billingAnchorDay} <= 31)`,
     ),
   ],
 );
@@ -144,6 +159,38 @@ export const subscriptionEvents = pgTable(
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index('subscription_events_user_idx').on(t.userId, t.createdAt)],
+);
+
+/** Problems found by the monthly usage check, listed in the admin dashboard's Issues page. */
+export const adminIssues = pgTable(
+  'admin_issues',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    tourId: uuid('tour_id').references((): AnyPgColumn => tours.id, { onDelete: 'set null' }),
+    type: text('type', { enum: ADMIN_ISSUE_TYPES }).notNull(),
+    message: text('message').notNull(),
+    data: jsonb('data').$type<Record<string, unknown>>().notNull().default({}),
+    status: text('status', { enum: ADMIN_ISSUE_STATUSES }).notNull().default('open'),
+    /** Start of the usage cycle the problem was found in. */
+    cycleStart: timestamp('cycle_start', { withTimezone: true }).notNull(),
+    /** type:user:tour:cycle, so re-running a check never files the same problem twice. */
+    dedupeKey: text('dedupe_key').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    resolvedAt: timestamp('resolved_at', { withTimezone: true }),
+    resolvedBy: uuid('resolved_by').references(() => users.id, { onDelete: 'set null' }),
+  },
+  (t) => [
+    uniqueIndex('admin_issues_dedupe_key').on(t.dedupeKey),
+    index('admin_issues_status_idx').on(t.status, t.createdAt),
+    index('admin_issues_user_idx').on(t.userId),
+    check(
+      'admin_issues_status_check',
+      sql`${t.status} in (${sql.raw(ADMIN_ISSUE_STATUSES.map((x) => `'${x}'`).join(', '))})`,
+    ),
+  ],
 );
 
 export const sessions = pgTable(
@@ -181,9 +228,16 @@ export const tours = pgTable(
     floorPlanKey: text('floor_plan_key'),
     floorPlanWidth: integer('floor_plan_width'),
     floorPlanHeight: integer('floor_plan_height'),
+    /** After this the tour is frozen (read-only for the owner) until an admin moves it forward. */
+    editableUntil: timestamp('editable_until', { withTimezone: true })
+      .notNull()
+      .default(sql`now() + interval '2 months'`),
     ...timestamps,
   },
-  (t) => [uniqueIndex('tours_share_id_key').on(t.shareId), index('tours_owner_idx').on(t.ownerId)],
+  (t) => [
+    uniqueIndex('tours_share_id_key').on(t.shareId),
+    index('tours_owner_idx').on(t.ownerId, t.createdAt),
+  ],
 );
 
 export const scenes = pgTable(
@@ -286,6 +340,7 @@ export type UserRow = typeof users.$inferSelect;
 export type PlanRow = typeof plans.$inferSelect;
 export type SubscriptionEventRow = typeof subscriptionEvents.$inferSelect;
 export type SessionRow = typeof sessions.$inferSelect;
+export type AdminIssueRow = typeof adminIssues.$inferSelect;
 export type TourRow = typeof tours.$inferSelect;
 export type SceneRow = typeof scenes.$inferSelect;
 export type HotspotRow = typeof hotspots.$inferSelect;

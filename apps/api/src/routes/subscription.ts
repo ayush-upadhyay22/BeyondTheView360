@@ -11,6 +11,7 @@ import {
   toPlanDTO,
   toUserDTO,
 } from '../services/subscription.js';
+import { usageFor } from '../services/usage.js';
 import { withAdminAllowlist } from '../auth/admins.js';
 import { parse } from '../validate.js';
 import type { AppDeps } from '../deps.js';
@@ -50,6 +51,14 @@ export function subscriptionRouter(deps: AppDeps): Router {
     const dto = toUserDTO(withAdminAllowlist(user, config.ADMIN_EMAILS), e);
     res.status(status).json({ user: dto });
   }
+
+  /** What the user has used this month; counters reset on their billing day. */
+  router.get(
+    '/usage',
+    ah(async (req, res) => {
+      res.json({ usage: await usageFor(db, currentUser(req).id, currentEntitlements(req)) });
+    }),
+  );
 
   router.post(
     '/request',

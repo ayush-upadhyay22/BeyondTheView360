@@ -8,7 +8,8 @@ import { EmptyState, ErrorState, InlineError } from '../components/feedback';
 import { EyeIcon, ImagesIcon, LinkIcon, PlusIcon, TrashIcon } from '../components/icons';
 import { errorMessage } from '../lib/api';
 import { useMe } from '../lib/auth';
-import { useEntitlements } from '../lib/subscription';
+import { useEntitlements, useUsage } from '../lib/subscription';
+import { formatDate } from '../lib/format';
 import { useCreateTour, useDeleteTour, useTours } from '../lib/queries';
 
 const VISIBILITY_STYLE: Record<TourVisibility, string> = {
@@ -27,7 +28,15 @@ export function VisibilityBadge({ visibility }: { visibility: TourVisibility }) 
   );
 }
 
-function CreateTourForm({ used, max }: { used: number; max: number }) {
+function CreateTourForm({
+  used,
+  max,
+  resetsOn,
+}: {
+  used: number;
+  max: number;
+  resetsOn: string | null;
+}) {
   const [title, setTitle] = useState('');
   const create = useCreateTour();
   const navigate = useNavigate();
@@ -67,13 +76,14 @@ function CreateTourForm({ used, max }: { used: number; max: number }) {
         {create.isPending ? 'Creating…' : 'Create tour'}
       </button>
       <div className="text-xs text-slate-500 sm:w-40 sm:text-right">
-        {used} of {max} tours used
+        {used} of {max} new tours used this month
+        {resetsOn && <span className="block">Resets on {formatDate(resetsOn)}</span>}
         {canEdit && !atLimit && !title.trim() && (
           <span className="block text-slate-400">Type a name to enable the button</span>
         )}
         {canEdit && atLimit && (
           <span className="block text-amber-300">
-            Plan limit reached ·{' '}
+            Monthly limit reached ·{' '}
             <Link to="/app/plans" className="underline">
               upgrade
             </Link>
@@ -127,7 +137,17 @@ function TourCard({
           >
             {tour.title}
           </Link>
-          <VisibilityBadge visibility={tour.visibility} />
+          <div className="flex shrink-0 gap-1">
+            {tour.frozen && (
+              <span
+                className="rounded-full bg-sky-500/15 px-2 py-0.5 text-xs font-medium text-sky-200"
+                title="The editing period has ended. Contact the admin to make changes."
+              >
+                Frozen
+              </span>
+            )}
+            <VisibilityBadge visibility={tour.visibility} />
+          </div>
         </div>
         <div className="flex gap-4 text-xs text-slate-400">
           <span>
@@ -136,10 +156,11 @@ function TourCard({
           <span className="flex items-center gap-1">
             <EyeIcon size={14} /> {tour.viewCount.toLocaleString()} views
           </span>
+          {!tour.frozen && <span>Editable until {formatDate(tour.editableUntil)}</span>}
         </div>
         <div className="mt-auto flex gap-2">
           <Link to={`/app/tours/${tour.id}`} className="btn-secondary flex-1">
-            Edit
+            {tour.frozen ? 'View' : 'Edit'}
           </Link>
           <button type="button" className="btn-secondary" onClick={onShare}>
             <LinkIcon size={16} />
@@ -180,9 +201,10 @@ export default function Dashboard() {
   const me = useMe();
   const tours = useTours();
   const remove = useDeleteTour();
+  const usage = useUsage();
   const [sharing, setSharing] = useState<TourSummaryDTO | null>(null);
 
-  const maxTours = me.data?.limits.maxTours ?? 3;
+  const maxTours = usage.data?.maxTours ?? me.data?.limits.maxTours ?? 3;
 
   function confirmDelete(t: TourSummaryDTO) {
     const ok = window.confirm(
@@ -199,7 +221,13 @@ export default function Dashboard() {
           <p className="text-sm text-slate-400">Create a tour, upload 360° photos, link them up.</p>
         </div>
 
-        {tours.data && <CreateTourForm used={tours.data.length} max={maxTours} />}
+        {tours.data && !usage.isPending && (
+          <CreateTourForm
+            used={usage.data?.toursCreated ?? 0}
+            max={maxTours}
+            resetsOn={usage.data?.cycleEnd ?? null}
+          />
+        )}
         {remove.isError && <InlineError>{errorMessage(remove.error)}</InlineError>}
 
         {tours.isPending ? (

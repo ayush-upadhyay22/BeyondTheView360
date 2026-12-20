@@ -25,6 +25,7 @@ import { createSceneProcessor } from '@btv/worker';
 import { createApp, createRateLimiters, loadApiConfig } from './app.js';
 import { ensureAdminAccount } from './auth/ensure-admin.js';
 import { createInlineSceneQueue } from './inline-queue.js';
+import { runDueUsageChecks } from './services/usage.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 loadEnvFiles(resolve(here, '..'));
@@ -141,7 +142,10 @@ async function bootstrapAdmin(): Promise<void> {
   } catch (err) {
     // Not the error object: query errors can echo their parameters (including the password hash).
     const cause = err instanceof Error && 'cause' in err ? err.cause : err;
-    logger.error({ email, code: (cause as { code?: string } | undefined)?.code }, 'admin bootstrap failed');
+    logger.error(
+      { email, code: (cause as { code?: string } | undefined)?.code },
+      'admin bootstrap failed',
+    );
   }
 }
 
@@ -181,18 +185,37 @@ void connectDatabase();
 const stuckMinutes = Number(process.env.STUCK_SCENE_MINUTES ?? 2);
 const sweepMs = Number(process.env.SWEEP_INTERVAL_SECONDS ?? 60) * 1000;
 let sweeping = false;
-const sweepTimer = setInterval(() => {
-  if (!dbReady || sweeping) return;
-  sweeping = true;
-  void failStuckScenes({
-    maxAgeMs: Math.max(1, stuckMinutes) * 60_000,
-  })
-    .catch((err: unknown) => logger.error({ err }, 'stuck-scene sweep failed'))
-    .finally(() => {
-      sweeping = false;
-    });
-}, Number.isFinite(sweepMs) && sweepMs >= 15_000 ? sweepMs : 60_000);
+const sweepTimer = setInterval(
+  () => {
+    if (!dbReady || sweeping) return;
+    sweeping = true;
+    void failStuckScenes({
+      maxAgeMs: Math.max(1, stuckMinutes) * 60_000,
+    })
+      .catch((err: unknown) => logger.error({ err }, 'stuck-scene sweep failed'))
+      .finally(() => {
+        sweeping = false;
+      });
+  },
+  Number.isFinite(sweepMs) && sweepMs >= 15_000 ? sweepMs : 60_000,
+);
 sweepTimer.unref();
+
+/** Monthly renewal check: recounts usage for users whose cycle rolled over and files admin issues. */
+let checkingUsage = false;
+const usageTimer = setInterval(() => {
+  if (!dbReady || checkingUsage) return;
+  checkingUsage = true;
+  void runDueUsageChecks(dbHandle.db)
+    .then(({ checked, filed }) => {
+      if (checked) logger.info({ checked, filed }, 'monthly usage check');
+    })
+    .catch((err: unknown) => logger.error({ err }, 'monthly usage check failed'))
+    .finally(() => {
+      checkingUsage = false;
+    });
+}, 60 * 60_000);
+usageTimer.unref();
 
 let shuttingDown = false;
 async function shutdown(signal: string) {
@@ -200,6 +223,7 @@ async function shutdown(signal: string) {
   shuttingDown = true;
   logger.info({ signal }, 'shutting down host');
   clearInterval(sweepTimer);
+  clearInterval(usageTimer);
   const force = setTimeout(() => process.exit(1), 60_000);
   force.unref();
   server.close(async () => {

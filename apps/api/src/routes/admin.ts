@@ -19,15 +19,20 @@ import { alias } from 'drizzle-orm/pg-core';
 import {
   addDays,
   addMonths,
+  adminIssueListQuerySchema,
+  adminUpdateIssueSchema,
+  adminUpdateTourSchema,
   adminUpdateUserSchema,
   adminUserListQuerySchema,
   createPlanSchema,
   daysLeft,
   effectiveStatus,
+  isTourFrozen,
   planKeyParamSchema,
   TRIAL_PLAN_KEY,
   updatePlanSchema,
   uuidParamSchema,
+  type AdminIssueListDTO,
   type AdminOverviewDTO,
   type AdminPlanDTO,
   type AdminUserDetailDTO,
@@ -35,6 +40,7 @@ import {
   type SubscriptionStatus,
 } from '@btv/shared';
 import {
+  adminIssues,
   plans,
   scenes,
   subscriptionEvents,
@@ -48,9 +54,11 @@ import { ah, currentUser, requireAdmin, requireAuth } from '../middleware.js';
 import {
   loadPlan,
   recordEvent,
+  resolveEntitlements,
   toPlanDTO,
   type SubscriptionEventType,
 } from '../services/subscription.js';
+import { checkCurrentCycle, usageFor } from '../services/usage.js';
 import { parse } from '../validate.js';
 import type { AppDeps } from '../deps.js';
 
@@ -104,6 +112,8 @@ function toAdminUserDTO(user: UserRow, plan: PlanRow | null, usage: UserUsage): 
     tourCount: usage.tourCount,
     sceneCount: usage.sceneCount,
     storageBytes: usage.storageBytes,
+    extraTours: user.extraTours,
+    extraScenes: user.extraScenes,
     createdAt: user.createdAt.toISOString(),
   };
 }
@@ -143,6 +153,19 @@ export function adminRouter(deps: AppDeps): Router {
       .where(eq(subscriptionEvents.userId, id))
       .orderBy(desc(subscriptionEvents.createdAt))
       .limit(50);
+    const userTours = await db
+      .select({
+        id: tours.id,
+        title: tours.title,
+        editableUntil: tours.editableUntil,
+        createdAt: tours.createdAt,
+        sceneCount: count(scenes.id),
+      })
+      .from(tours)
+      .leftJoin(scenes, eq(scenes.tourId, tours.id))
+      .where(eq(tours.ownerId, id))
+      .groupBy(tours.id)
+      .orderBy(desc(tours.createdAt));
     return {
       ...toAdminUserDTO(row.user, row.plan, row),
       events: events.map(({ event, actorEmail }) => ({
@@ -152,6 +175,15 @@ export function adminRouter(deps: AppDeps): Router {
         data: event.data,
         createdAt: event.createdAt.toISOString(),
       })),
+      tours: userTours.map((t) => ({
+        id: t.id,
+        title: t.title,
+        sceneCount: t.sceneCount,
+        editableUntil: t.editableUntil.toISOString(),
+        frozen: isTourFrozen(t.editableUntil),
+        createdAt: t.createdAt.toISOString(),
+      })),
+      usage: await usageFor(db, id, resolveEntitlements(row.user, row.plan)),
     };
   }
 
@@ -173,6 +205,10 @@ export function adminRouter(deps: AppDeps): Router {
           pendingRequests: filtered(isNotNull(users.requestedPlan)),
         })
         .from(users);
+      const [issues] = await db
+        .select({ n: count() })
+        .from(adminIssues)
+        .where(eq(adminIssues.status, 'open'));
       const byPlan = await db
         .select({ plan: users.plan, name: plans.name, count: count() })
         .from(users)
@@ -202,6 +238,7 @@ export function adminRouter(deps: AppDeps): Router {
         byPlan: byPlan.map((p) => ({ plan: p.plan, name: p.name ?? p.plan, count: p.count })),
         trialsEndingSoon: t.trialsEndingSoon,
         pendingRequests: t.pendingRequests,
+        openIssues: issues?.n ?? 0,
       };
       res.json(body);
     }),
@@ -313,13 +350,29 @@ export function adminRouter(deps: AppDeps): Router {
           }
         }
 
+        if (input.renewMonths !== undefined) {
+          if (input.extendTrialDays !== undefined || input.currentPeriodEndsAt !== undefined) {
+            throw badRequest(
+              'Renewing a plan cannot be combined with extending a trial or a manual end date.',
+            );
+          }
+          if (stored === 'suspended' && input.status !== 'active') {
+            throw badRequest('This account is suspended. Set its status to active first.');
+          }
+          const effectivePlan = input.plan ?? target.plan;
+          if (effectivePlan === TRIAL_PLAN_KEY) {
+            throw badRequest('Use “extend trial” for accounts on the trial plan.');
+          }
+        }
+
         const patch: Partial<typeof users.$inferInsert> = {};
         const events: { type: SubscriptionEventType; data: Record<string, unknown> }[] = [];
 
         if (input.plan !== undefined) {
           const planChanged = input.plan !== target.plan;
+          const nextPlan = await loadPlan(tx, input.plan);
+          if (!nextPlan) throw badRequest('Unknown plan.');
           if (planChanged) {
-            if (!(await loadPlan(tx, input.plan))) throw badRequest('Unknown plan.');
             patch.plan = input.plan;
             events.push({ type: 'plan_changed', data: { from: target.plan, to: input.plan } });
           }
@@ -347,22 +400,30 @@ export function adminRouter(deps: AppDeps): Router {
           ) {
             patch.currentPeriodEndsAt = null;
           }
+          let grantedMonths = false;
           if (target.requestedPlan === input.plan) {
             patch.requestedPlan = null;
             patch.requestedMonths = null;
             patch.planRequestedAt = null;
             // Approving a request also grants the term the user asked for, unless the admin
             // typed an end date. Renewing a running period of the same plan extends it.
-            if (target.requestedMonths && input.currentPeriodEndsAt === undefined) {
+            if (
+              target.requestedMonths &&
+              input.currentPeriodEndsAt === undefined &&
+              input.renewMonths === undefined
+            ) {
               const running =
                 !planChanged &&
                 stored === 'active' &&
                 target.currentPeriodEndsAt &&
                 target.currentPeriodEndsAt > now;
-              patch.currentPeriodEndsAt = addMonths(
-                running ? target.currentPeriodEndsAt! : now,
-                target.requestedMonths,
-              );
+              const base = running ? target.currentPeriodEndsAt! : now;
+              const anchorDay = running
+                ? (target.billingAnchorDay ?? base.getUTCDate())
+                : now.getUTCDate();
+              patch.currentPeriodEndsAt = addMonths(base, target.requestedMonths, anchorDay);
+              patch.billingAnchorDay = anchorDay;
+              grantedMonths = true;
               events.push({
                 type: 'period_changed',
                 data: {
@@ -373,6 +434,29 @@ export function adminRouter(deps: AppDeps): Router {
                 },
               });
             }
+          }
+          // Assigning a paid plan directly without a manual end date starts a 1-month period
+          // anchored to today's purchase day (e.g. 15 Dec -> 15 Jan).
+          if (
+            !grantedMonths &&
+            planChanged &&
+            nextPlan.priceMonthlyCents > 0 &&
+            input.currentPeriodEndsAt === undefined &&
+            input.renewMonths === undefined &&
+            stored !== 'suspended'
+          ) {
+            const anchorDay = now.getUTCDate();
+            patch.currentPeriodEndsAt = addMonths(now, 1, anchorDay);
+            patch.billingAnchorDay = anchorDay;
+            events.push({
+              type: 'period_changed',
+              data: {
+                field: 'currentPeriodEndsAt',
+                from: iso(target.currentPeriodEndsAt),
+                to: iso(patch.currentPeriodEndsAt),
+                months: 1,
+              },
+            });
           }
         }
         if (
@@ -391,6 +475,29 @@ export function adminRouter(deps: AppDeps): Router {
           patch.currentPeriodEndsAt = input.currentPeriodEndsAt
             ? new Date(input.currentPeriodEndsAt)
             : null;
+          patch.billingAnchorDay = patch.currentPeriodEndsAt
+            ? patch.currentPeriodEndsAt.getUTCDate()
+            : null;
+        }
+        if (input.renewMonths !== undefined) {
+          const running =
+            stored === 'active' && target.currentPeriodEndsAt && target.currentPeriodEndsAt > now;
+          const base = running ? target.currentPeriodEndsAt! : now;
+          const anchorDay = running
+            ? (target.billingAnchorDay ?? base.getUTCDate())
+            : now.getUTCDate();
+          patch.currentPeriodEndsAt = addMonths(base, input.renewMonths, anchorDay);
+          patch.billingAnchorDay = anchorDay;
+          patch.subscriptionStatus = 'active';
+          events.push({
+            type: 'period_changed',
+            data: {
+              field: 'currentPeriodEndsAt',
+              from: iso(target.currentPeriodEndsAt),
+              to: iso(patch.currentPeriodEndsAt),
+              months: input.renewMonths,
+            },
+          });
         }
         if (input.extendTrialDays !== undefined) {
           const base = target.trialEndsAt && target.trialEndsAt > now ? target.trialEndsAt : now;
@@ -435,6 +542,20 @@ export function adminRouter(deps: AppDeps): Router {
           patch.role = input.role;
           events.push({ type: 'role_changed', data: { from: target.role, to: input.role } });
         }
+        if (input.extraTours !== undefined && input.extraTours !== target.extraTours) {
+          patch.extraTours = input.extraTours;
+          events.push({
+            type: 'limits_changed',
+            data: { field: 'extraTours', from: target.extraTours, to: input.extraTours },
+          });
+        }
+        if (input.extraScenes !== undefined && input.extraScenes !== target.extraScenes) {
+          patch.extraScenes = input.extraScenes;
+          events.push({
+            type: 'limits_changed',
+            data: { field: 'extraScenes', from: target.extraScenes, to: input.extraScenes },
+          });
+        }
         if (input.clearRequest && target.requestedPlan) {
           patch.requestedPlan = null;
           patch.requestedMonths = null;
@@ -463,7 +584,125 @@ export function adminRouter(deps: AppDeps): Router {
           }
         }
       });
+      // Every renewal or plan change recounts the user's projects and frames against the new terms.
+      if (input.plan !== undefined || input.renewMonths !== undefined) {
+        await checkCurrentCycle(db, id, now);
+      }
       res.json({ user: await loadDetail(id) });
+    }),
+  );
+
+  /** Runs the usage check for the current cycle now (it also runs on every renewal). */
+  router.post(
+    '/users/:id/check-usage',
+    ah(async (req, res) => {
+      const { id } = parse(uuidParamSchema, req.params);
+      const user = await loadDetail(id);
+      const filed = await checkCurrentCycle(db, id);
+      res.json({ filed, user: filed ? await loadDetail(id) : user });
+    }),
+  );
+
+  // ---- tours (freeze / unfreeze) ----
+
+  router.patch(
+    '/tours/:id',
+    ah(async (req, res) => {
+      const { id } = parse(uuidParamSchema, req.params);
+      const input = parse(adminUpdateTourSchema, req.body);
+      const [tour] = await db.select().from(tours).where(eq(tours.id, id)).limit(1);
+      if (!tour) throw notFound('Tour');
+      const now = new Date();
+      const editableUntil = 'freeze' in input ? now : addMonths(now, input.unfreezeMonths);
+      await db.transaction(async (tx) => {
+        await tx.update(tours).set({ editableUntil }).where(eq(tours.id, id));
+        await recordEvent(tx, {
+          userId: tour.ownerId,
+          actorId: currentUser(req).id,
+          type: 'freeze' in input ? 'tour_frozen' : 'tour_unfrozen',
+          data: {
+            tourId: tour.id,
+            title: tour.title,
+            from: iso(tour.editableUntil),
+            to: iso(editableUntil),
+          },
+        });
+      });
+      res.json({ user: await loadDetail(tour.ownerId) });
+    }),
+  );
+
+  // ---- issues found by the monthly usage check ----
+
+  router.get(
+    '/issues',
+    ah(async (req, res) => {
+      const q = parse(adminIssueListQuerySchema, req.query);
+      const conditions: SQL[] = [];
+      if (q.status !== 'all') conditions.push(eq(adminIssues.status, q.status));
+      if (q.userId) conditions.push(eq(adminIssues.userId, q.userId));
+      const where = conditions.length ? and(...conditions) : undefined;
+      const owner = alias(users, 'owner');
+      const resolver = alias(users, 'resolver');
+      const [[totalRow], rows] = await Promise.all([
+        db.select({ n: count() }).from(adminIssues).where(where),
+        db
+          .select({
+            issue: adminIssues,
+            userEmail: owner.email,
+            tourTitle: tours.title,
+            resolvedByEmail: resolver.email,
+          })
+          .from(adminIssues)
+          .innerJoin(owner, eq(owner.id, adminIssues.userId))
+          .leftJoin(tours, eq(tours.id, adminIssues.tourId))
+          .leftJoin(resolver, eq(resolver.id, adminIssues.resolvedBy))
+          .where(where)
+          .orderBy(desc(adminIssues.createdAt), asc(adminIssues.id))
+          .limit(q.pageSize)
+          .offset((q.page - 1) * q.pageSize),
+      ]);
+      const body: AdminIssueListDTO = {
+        issues: rows.map((r) => ({
+          id: r.issue.id,
+          userId: r.issue.userId,
+          userEmail: r.userEmail,
+          tourId: r.issue.tourId,
+          tourTitle: r.tourTitle,
+          type: r.issue.type,
+          message: r.issue.message,
+          data: r.issue.data,
+          status: r.issue.status,
+          cycleStart: r.issue.cycleStart.toISOString(),
+          createdAt: r.issue.createdAt.toISOString(),
+          resolvedAt: iso(r.issue.resolvedAt),
+          resolvedByEmail: r.resolvedByEmail,
+        })),
+        total: totalRow?.n ?? 0,
+        page: q.page,
+        pageSize: q.pageSize,
+      };
+      res.json(body);
+    }),
+  );
+
+  router.patch(
+    '/issues/:id',
+    ah(async (req, res) => {
+      const { id } = parse(uuidParamSchema, req.params);
+      const { status } = parse(adminUpdateIssueSchema, req.body);
+      const resolved = status === 'resolved';
+      const [row] = await db
+        .update(adminIssues)
+        .set({
+          status,
+          resolvedAt: resolved ? new Date() : null,
+          resolvedBy: resolved ? currentUser(req).id : null,
+        })
+        .where(eq(adminIssues.id, id))
+        .returning({ id: adminIssues.id });
+      if (!row) throw notFound('Issue');
+      res.status(204).end();
     }),
   );
 

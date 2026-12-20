@@ -1,9 +1,18 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { PlanDTO, PlanFeature, UserDTO } from '@btv/shared';
+import type { PlanDTO, PlanFeature, UsageDTO, UserDTO } from '@btv/shared';
 import { del, get, post } from './api';
 import { meKey, useMe } from './auth';
 
 export const plansKey = ['plans'] as const;
+export const usageKey = ['usage'] as const;
+
+/** Tours and scenes used in the current monthly cycle (resets on the billing day). */
+export function useUsage() {
+  return useQuery({
+    queryKey: usageKey,
+    queryFn: async () => (await get<{ usage: UsageDTO }>('/subscription/usage')).usage,
+  });
+}
 
 /** Plans a user can pick from (public plans only). */
 export function usePlans() {

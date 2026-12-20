@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import {
+  DEFAULT_PROJECT_EDITABLE_MONTHS,
   MAX_UPLOAD_BYTES,
   MIN_UPLOAD_BYTES,
   type AdminPlanDTO,
@@ -29,6 +30,7 @@ interface FormState {
   maxScenesPerTour: string;
   maxTotalScenes: string;
   maxUploadMb: string;
+  editableMonths: string;
   features: PlanFeature[];
   isPublic: boolean;
   sortOrder: string;
@@ -49,6 +51,7 @@ const EMPTY: FormState = {
   maxScenesPerTour: '',
   maxTotalScenes: '30',
   maxUploadMb: '25',
+  editableMonths: String(DEFAULT_PROJECT_EDITABLE_MONTHS),
   features: [],
   isPublic: true,
   sortOrder: '50',
@@ -74,6 +77,7 @@ function fromPlan(p: AdminPlanDTO): FormState {
         : String(p.limits.maxScenesPerTour),
     maxTotalScenes: p.limits.maxTotalScenes ? String(p.limits.maxTotalScenes) : '',
     maxUploadMb: String(p.limits.maxUploadBytes / MB),
+    editableMonths: String(p.limits.projectEditableMonths ?? DEFAULT_PROJECT_EDITABLE_MONTHS),
     features: p.features,
     isPublic: p.isPublic,
     sortOrder: String(p.sortOrder),
@@ -104,6 +108,8 @@ function toBody(f: FormState) {
         ? { maxTotalScenes: Math.round(Number(f.maxTotalScenes)) }
         : {}),
       maxUploadBytes: Math.round(Number(f.maxUploadMb) * MB),
+      projectEditableMonths:
+        Math.round(Number(f.editableMonths)) || DEFAULT_PROJECT_EDITABLE_MONTHS,
     },
     features: f.features,
     isPublic: f.isPublic,
@@ -241,10 +247,11 @@ function PlanForm({
 
       <fieldset className="grid gap-4 sm:grid-cols-3">
         <legend className="label">
-          Limits (the image size limit is enforced but not shown to customers)
+          Limits (tour and scene counts reset every month on the billing day; the image size limit
+          is enforced but not shown to customers)
         </legend>
-        {num('p-tours', 'Tours', 'maxTours', { min: 1, max: 100000, step: 1 })}
-        {num('p-total', 'Scenes across all tours', 'maxTotalScenes', {
+        {num('p-tours', 'New tours per month', 'maxTours', { min: 1, max: 100000, step: 1 })}
+        {num('p-total', 'New scenes per month (all tours)', 'maxTotalScenes', {
           min: 1,
           max: 1000000,
           step: 1,
@@ -259,6 +266,11 @@ function PlanForm({
         {num('p-mb', 'Max image size (MB)', 'maxUploadMb', {
           min: MIN_UPLOAD_BYTES / MB,
           max: MAX_UPLOAD_BYTES / MB,
+          step: 1,
+        })}
+        {num('p-editable', 'Tour editable for (months), then frozen', 'editableMonths', {
+          min: 1,
+          max: 120,
           step: 1,
         })}
       </fieldset>

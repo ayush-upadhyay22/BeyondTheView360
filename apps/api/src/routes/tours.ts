@@ -1,10 +1,13 @@
 import { Router } from 'express';
 import { and, asc, count, desc, eq, gte, inArray } from 'drizzle-orm';
 import {
+  addMonths,
   autoLinkNearbySchema,
   bearingToYaw,
   CHAIN_ARROW_PITCH,
   createTourSchema,
+  DEFAULT_PROJECT_EDITABLE_MONTHS,
+  formatDay,
   FLOOR_PLAN_CONTENT_TYPE,
   FLOOR_PLAN_MAX_BYTES,
   floorPlanCompleteSchema,
@@ -42,7 +45,7 @@ import {
   requireFeature,
   requireWriteAccess,
 } from '../middleware.js';
-import { loadOwnedTour } from '../services/access.js';
+import { assertTourEditable, loadOwnedTour } from '../services/access.js';
 import { tourSummaryToDTO, tourToDTO } from '../services/dto.js';
 import { parse } from '../validate.js';
 import type { AppDeps } from '../deps.js';
@@ -95,19 +98,28 @@ export function toursRouter(deps: AppDeps): Router {
     ah(async (req, res) => {
       const user = currentUser(req);
       const input = parse(createTourSchema, req.body);
-      const limits = currentEntitlements(req).limits;
+      const { limits, cycle } = currentEntitlements(req);
       const [existing] = await db
         .select({ n: count() })
         .from(tours)
-        .where(eq(tours.ownerId, user.id));
+        .where(and(eq(tours.ownerId, user.id), gte(tours.createdAt, cycle.start)));
       if ((existing?.n ?? 0) >= limits.maxTours) {
         throw limitReached(
-          `Your plan allows ${limits.maxTours} tours. Delete a tour or upgrade to create more.`,
+          `Your plan allows ${limits.maxTours} new tours per month. Your limit resets on ${formatDay(cycle.end)}.`,
         );
       }
+      const now = new Date();
       const [tour] = await db
         .insert(tours)
-        .values({ ownerId: user.id, title: input.title, shareId: randomId(10) })
+        .values({
+          ownerId: user.id,
+          title: input.title,
+          shareId: randomId(10),
+          editableUntil: addMonths(
+            now,
+            limits.projectEditableMonths ?? DEFAULT_PROJECT_EDITABLE_MONTHS,
+          ),
+        })
         .returning();
       res.status(201).json({ tour: await tourToDTO(db, storage, tour!) });
     }),
@@ -128,6 +140,7 @@ export function toursRouter(deps: AppDeps): Router {
       const { id } = parse(uuidParamSchema, req.params);
       const input = parse(updateTourSchema, req.body);
       const tour = await loadOwnedTour(db, id, currentUser(req).id);
+      assertTourEditable(tour);
       if (input.startSceneId) {
         const [scene] = await db
           .select({ id: scenes.id })
@@ -168,6 +181,7 @@ export function toursRouter(deps: AppDeps): Router {
       const { id } = parse(uuidParamSchema, req.params);
       const { sceneIds } = parse(reorderScenesSchema, req.body);
       const tour = await loadOwnedTour(db, id, currentUser(req).id);
+      assertTourEditable(tour);
       const current = await db
         .select({ id: scenes.id })
         .from(scenes)
@@ -198,6 +212,7 @@ export function toursRouter(deps: AppDeps): Router {
       const { id } = parse(uuidParamSchema, req.params);
       const { mode } = parse(linkInOrderSchema, req.body ?? {});
       const tour = await loadOwnedTour(db, id, currentUser(req).id);
+      assertTourEditable(tour);
       const result = await db.transaction(async (tx) => {
         await lockTour(tx, tour.id);
         const r = await linkInOrder(tx, tour.id, mode);
@@ -217,6 +232,7 @@ export function toursRouter(deps: AppDeps): Router {
       const { id } = parse(uuidParamSchema, req.params);
       const { neighbors } = parse(autoLinkNearbySchema, req.body ?? {});
       const tour = await loadOwnedTour(db, id, currentUser(req).id);
+      assertTourEditable(tour);
       const aspect =
         tour.floorPlanWidth && tour.floorPlanHeight
           ? tour.floorPlanWidth / tour.floorPlanHeight
@@ -286,6 +302,7 @@ export function toursRouter(deps: AppDeps): Router {
       const { id } = parse(uuidParamSchema, req.params);
       const input = parse(floorPlanPresignSchema, req.body);
       const tour = await loadOwnedTour(db, id, currentUser(req).id);
+      assertTourEditable(tour);
       if (input.size > FLOOR_PLAN_MAX_BYTES) {
         throw new HttpError(413, 'file_too_large', 'Floor plans can be at most 5 MB.');
       }
@@ -318,6 +335,7 @@ export function toursRouter(deps: AppDeps): Router {
       const { id } = parse(uuidParamSchema, req.params);
       const input = parse(floorPlanCompleteSchema, req.body);
       const tour = await loadOwnedTour(db, id, currentUser(req).id);
+      assertTourEditable(tour);
       if (!isFloorPlanKeyOf(tour.id, input.key)) throw badRequest('Unknown floor plan upload.');
       const info = await storage.head(input.key);
       if (!info) {
@@ -352,6 +370,7 @@ export function toursRouter(deps: AppDeps): Router {
     ah(async (req, res) => {
       const { id } = parse(uuidParamSchema, req.params);
       const tour = await loadOwnedTour(db, id, currentUser(req).id);
+      assertTourEditable(tour);
       const [updated] = await db
         .update(tours)
         .set({ floorPlanKey: null, floorPlanWidth: null, floorPlanHeight: null })

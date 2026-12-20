@@ -1,6 +1,7 @@
 import { eq } from 'drizzle-orm';
 import {
   canEditWith,
+  cycleAnchorDay,
   daysLeft,
   effectiveStatus,
   type PlanDTO,
@@ -9,6 +10,7 @@ import {
   type SubscriptionDTO,
   type SubscriptionStatus,
   type UserDTO,
+  usageCycle,
 } from '@btv/shared';
 import {
   planEntitlements,
@@ -29,8 +31,11 @@ export type SubscriptionUser = Pick<
   | 'subscriptionStatus'
   | 'trialEndsAt'
   | 'currentPeriodEndsAt'
+  | 'billingAnchorDay'
   | 'requestedPlan'
   | 'requestedMonths'
+  | 'extraTours'
+  | 'extraScenes'
   | 'createdAt'
 >;
 
@@ -46,6 +51,8 @@ export interface Entitlements {
   planName: string;
   limits: PlanLimits;
   features: PlanFeature[];
+  /** Monthly usage cycle containing `now`; tour and frame quotas count from `cycle.start`. */
+  cycle: { start: Date; end: Date };
 }
 
 export function resolveEntitlements(
@@ -59,7 +66,24 @@ export function resolveEntitlements(
     currentPeriodEndsAt: user.currentPeriodEndsAt,
   };
   const status = effectiveStatus(fields, now);
-  const { limits, features } = planEntitlements(plan);
+  const { limits: base, features } = planEntitlements(plan);
+  const extraTours = Math.max(0, user.extraTours ?? 0);
+  const extraScenes = Math.max(0, user.extraScenes ?? 0);
+  const limits: PlanLimits = {
+    ...base,
+    maxTours: base.maxTours + extraTours,
+    ...(base.maxTotalScenes !== undefined
+      ? {
+          maxTotalScenes: base.maxTotalScenes + extraScenes,
+          // Keep pooled plans pooled: if a single tour could use the whole plan cap, it can use
+          // the bonus frames too.
+          maxScenesPerTour:
+            base.maxScenesPerTour >= base.maxTotalScenes
+              ? base.maxScenesPerTour + extraScenes
+              : base.maxScenesPerTour,
+        }
+      : { maxScenesPerTour: base.maxScenesPerTour + extraScenes }),
+  };
   return {
     status,
     storedStatus: user.subscriptionStatus,
@@ -69,6 +93,7 @@ export function resolveEntitlements(
     planName: plan?.name ?? user.plan,
     limits,
     features,
+    cycle: usageCycle(cycleAnchorDay(user), now),
   };
 }
 
@@ -129,6 +154,9 @@ export type SubscriptionEventType =
   | 'trial_extended'
   | 'period_changed'
   | 'role_changed'
+  | 'limits_changed'
+  | 'tour_frozen'
+  | 'tour_unfrozen'
   | 'plan_requested'
   | 'plan_request_cancelled'
   | 'plan_request_dismissed';

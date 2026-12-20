@@ -95,6 +95,13 @@ export default function AdminOverview() {
           hint="waiting for approval"
         />
         <Stat label="Suspended" value={o.byStatus.suspended} to="/admin/users?status=suspended" />
+        <Stat
+          label="Open issues"
+          value={o.openIssues}
+          tone={o.openIssues ? 'bad' : 'default'}
+          to="/admin/issues"
+          hint="found by the monthly usage check"
+        />
       </section>
 
       <section aria-label="Content" className="grid grid-cols-2 gap-4 md:grid-cols-4">

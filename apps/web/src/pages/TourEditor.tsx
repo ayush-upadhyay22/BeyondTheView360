@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { useIsMutating, useMutationState } from '@tanstack/react-query';
+import { useIsMutating, useMutationState, useQueryClient } from '@tanstack/react-query';
 import {
   MAX_FOV,
   MAX_HOTSPOTS_PER_SCENE,
@@ -30,7 +30,8 @@ import {
 import { ApiError, errorMessage } from '../lib/api';
 import { SubscriptionBanner, UpgradeNote } from '../components/subscription';
 import { useMe } from '../lib/auth';
-import { useEntitlements } from '../lib/subscription';
+import { usageKey, useEntitlements, useUsage } from '../lib/subscription';
+import { formatDate } from '../lib/format';
 import {
   isBusy,
   useCreateHotspot,
@@ -43,7 +44,6 @@ import {
   useUpdateHotspot,
   useUpdateScene,
   useUpdateTour,
-  useTours,
 } from '../lib/queries';
 import { shareUrl } from '../lib/share';
 import { TourPlayer, type TourPlayerHandle } from '../viewer/TourPlayer';
@@ -131,7 +131,8 @@ export default function TourEditor() {
   const me = useMe();
   const { can, canEdit } = useEntitlements();
   const tourQuery = useTour(tourId);
-  const allTours = useTours();
+  const usage = useUsage();
+  const qc = useQueryClient();
   const updateTour = useUpdateTour(tourId);
   const updateScene = useUpdateScene(tourId);
   const deleteScene = useDeleteScene(tourId);
@@ -175,6 +176,11 @@ export default function TourEditor() {
     ready.find((s) => s.id === linkTargetId && s.id !== current?.id) ??
     ready.find((s) => s.id !== current?.id);
   const hotspotLimit = (current?.hotspots.length ?? 0) >= MAX_HOTSPOTS_PER_SCENE;
+
+  // Uploads and deletes change this month's scene count.
+  useEffect(() => {
+    void qc.invalidateQueries({ queryKey: usageKey });
+  }, [qc, scenes.length]);
 
   useEffect(() => {
     if (!mode) return;
@@ -276,11 +282,9 @@ export default function TourEditor() {
   }
 
   const limits = me.data?.limits;
-  // Plans can also cap scenes across all tours; the other tours' counts come from the list.
-  const totalCap = limits?.maxTotalScenes;
-  const usedTotal =
-    (allTours.data ?? []).filter((t) => t.id !== tourId).reduce((n, t) => n + t.sceneCount, 0) +
-    scenes.length;
+  // Plans can also cap new scenes per month across all tours.
+  const totalCap = usage.data?.maxTotalScenes ?? limits?.maxTotalScenes;
+  const usedTotal = usage.data?.scenesUploaded ?? 0;
   const remainingScenes = Math.max(
     0,
     Math.min(
@@ -404,7 +408,13 @@ export default function TourEditor() {
       <div className="grid min-h-0 flex-1 lg:grid-cols-[16rem_minmax(0,1fr)_17rem] xl:grid-cols-[19rem_minmax(0,1fr)_20rem]">
         {/* Scenes */}
         <aside className="space-y-4 overflow-y-auto border-ink-700 p-4 lg:border-r">
-          {canEdit ? (
+          {tour.frozen ? (
+            <p className="rounded-lg border border-sky-500/30 bg-sky-500/10 px-3 py-2 text-sm text-sky-100">
+              This project is frozen: its editing period ended on {formatDate(tour.editableUntil)}.
+              It stays online, but no changes can be made. Contact the admin to make it editable
+              again.
+            </p>
+          ) : canEdit ? (
             <Uploader
               tourId={tourId}
               maxBytes={limits?.maxUploadBytes ?? 0}
@@ -418,7 +428,7 @@ export default function TourEditor() {
             <span className="text-xs text-slate-500">
               {totalCap === undefined
                 ? `${scenes.length} / ${limits?.maxScenesPerTour ?? '–'}`
-                : `${usedTotal} / ${totalCap} across tours`}
+                : `${usedTotal} / ${totalCap} this month`}
               {processing > 0 && ` · ${processing} processing`}
             </span>
           </div>

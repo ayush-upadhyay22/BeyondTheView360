@@ -9,14 +9,15 @@ import {
   type StorageDriver,
   type TourRow,
 } from '@btv/core';
-import type {
-  FloorPlanDTO,
-  HotspotDTO,
-  PublicTourDTO,
-  SceneDTO,
-  TourDTO,
-  TourSummaryDTO,
-  ViewerSceneDTO,
+import {
+  isTourFrozen,
+  type FloorPlanDTO,
+  type HotspotDTO,
+  type PublicTourDTO,
+  type SceneDTO,
+  type TourDTO,
+  type TourSummaryDTO,
+  type ViewerSceneDTO,
 } from '@btv/shared';
 
 export function hotspotToDTO(h: HotspotRow): HotspotDTO {
@@ -143,6 +144,8 @@ export async function tourSummaryToDTO(
     sceneCount: tourScenes.length,
     viewCount: tour.viewCount,
     thumbnailUrl: cover?.thumbKey ? await storage.publicUrl(cover.thumbKey) : null,
+    editableUntil: tour.editableUntil.toISOString(),
+    frozen: isTourFrozen(tour.editableUntil),
     createdAt: tour.createdAt.toISOString(),
     updatedAt: tour.updatedAt.toISOString(),
   };

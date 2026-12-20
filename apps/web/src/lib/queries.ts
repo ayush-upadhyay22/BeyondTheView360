@@ -14,6 +14,7 @@ import type {
 } from '@btv/shared';
 import { del, get, patch, post, put } from './api';
 import { uploadFloorPlan } from './floorPlan';
+import { usageKey } from './subscription';
 
 export const toursKey = ['tours'] as const;
 export const tourKey = (id: string) => ['tour', id] as const;
@@ -53,6 +54,7 @@ export function useCreateTour() {
     onSuccess: (tour) => {
       qc.setQueryData(tourKey(tour.id), tour);
       void qc.invalidateQueries({ queryKey: toursKey });
+      void qc.invalidateQueries({ queryKey: usageKey });
     },
   });
 }
@@ -71,6 +73,7 @@ export function useDeleteTour() {
     onSettled: (_d, _e, id) => {
       qc.removeQueries({ queryKey: tourKey(id) });
       void qc.invalidateQueries({ queryKey: toursKey });
+      void qc.invalidateQueries({ queryKey: usageKey });
     },
   });
 }
@@ -102,6 +105,7 @@ function useTourMutation<TVars, TResult>(
     onSettled: () => {
       void qc.invalidateQueries({ queryKey: tourKey(tourId) });
       void qc.invalidateQueries({ queryKey: toursKey });
+      void qc.invalidateQueries({ queryKey: usageKey });
     },
   });
 }

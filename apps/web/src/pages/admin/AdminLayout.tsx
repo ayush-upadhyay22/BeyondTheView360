@@ -6,6 +6,7 @@ const NAV = [
   { to: '/admin', label: 'Overview', end: true },
   { to: '/admin/users', label: 'Users & subscriptions', end: false },
   { to: '/admin/plans', label: 'Plans', end: false },
+  { to: '/admin/issues', label: 'Issues', end: false },
 ];
 
 /** The admin area has its own shell: no tour or plan links of the regular app. */

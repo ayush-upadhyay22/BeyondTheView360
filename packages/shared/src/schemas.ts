@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import {
+  ADMIN_ISSUE_STATUSES,
   ALLOWED_UPLOAD_TYPES,
   BILLING_TERMS,
   type BillingTerm,
@@ -193,6 +194,7 @@ export const planLimitsSchema = z
     maxScenesPerTour: z.number().int().min(1).max(1_000_000),
     maxTotalScenes: z.number().int().min(1).max(1_000_000).optional(),
     maxUploadBytes: z.number().int().min(MIN_UPLOAD_BYTES).max(MAX_UPLOAD_BYTES),
+    projectEditableMonths: z.number().int().min(1).max(120).optional(),
   })
   .strict();
 
@@ -255,7 +257,12 @@ export const adminUpdateUserSchema = z
     currentPeriodEndsAt: isoDate.nullable(),
     /** Starts the trial over on the trial plan: ends N days from now (or from its end, if later). */
     extendTrialDays: z.number().int().min(1).max(365),
+    /** Renews a paid plan by 1, 3 or 12 calendar months, preserving the original purchase day. */
+    renewMonths: billingTermSchema,
     role: z.enum(USER_ROLES),
+    /** Extra projects (tours) and frames (scenes) granted on top of the user's plan. */
+    extraTours: z.number().int().min(0).max(100_000),
+    extraScenes: z.number().int().min(0).max(1_000_000),
     /** Dismiss a pending plan request without granting it. */
     clearRequest: z.literal(true),
   })
@@ -273,6 +280,21 @@ export const adminUserListQuerySchema = z.object({
   sort: z.enum(['created', 'email', 'trialEnds', 'tours', 'scenes', 'storage']).default('created'),
 });
 
+/** Freeze a tour now, or reopen it for editing for N months from now. */
+export const adminUpdateTourSchema = z.union([
+  z.object({ freeze: z.literal(true) }).strict(),
+  z.object({ unfreezeMonths: z.number().int().min(1).max(24) }).strict(),
+]);
+
+export const adminIssueListQuerySchema = z.object({
+  status: z.enum([...ADMIN_ISSUE_STATUSES, 'all']).default('open'),
+  userId: uuid.optional(),
+  page: z.coerce.number().int().min(1).max(100_000).default(1),
+  pageSize: z.coerce.number().int().min(1).max(100).default(25),
+});
+
+export const adminUpdateIssueSchema = z.object({ status: z.enum(ADMIN_ISSUE_STATUSES) }).strict();
+
 export type SignupInput = z.infer<typeof signupSchema>;
 export type LoginInput = z.infer<typeof loginSchema>;
 export type CreateTourInput = z.infer<typeof createTourSchema>;
@@ -288,3 +310,5 @@ export type CreatePlanInput = z.input<typeof createPlanSchema>;
 export type UpdatePlanInput = z.input<typeof updatePlanSchema>;
 export type AdminUpdateUserInput = z.input<typeof adminUpdateUserSchema>;
 export type AdminUserListQuery = z.input<typeof adminUserListQuerySchema>;
+export type AdminUpdateTourInput = z.input<typeof adminUpdateTourSchema>;
+export type AdminIssueListQuery = z.input<typeof adminIssueListQuerySchema>;

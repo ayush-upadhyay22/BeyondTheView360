@@ -385,3 +385,24 @@ concurrent uploads cannot exceed it. Design Studio (30) and Interior Studio (60)
 and is cosmetic only: the "X% OFF" badge shows where the list price is higher than the selling price.
 Migration 0005 sets it to 2x the selling price for the two launch plans (50% off). Ending the offer
 is an edit in `/admin/plans` (clear the fields), not a deploy.
+
+**D70. Per-user extras and anchored renewals.** Admins can grant `users.extraTours` / `extraScenes`
+on top of any plan; they are permanent and apply every month until changed. Paid periods renew on
+the purchase day (`users.billingAnchorDay`), clamped in short months and restored afterwards
+(31 Jan → 28 Feb → 31 Mar).
+
+**D71. Usage is monthly.** `maxTours` and `maxTotalScenes` count tours and scenes *created in the
+current usage cycle*, which runs from the billing day to the next one (signup day for accounts
+without one). Deleting something created this month frees its slot; older content never counts.
+`maxScenesPerTour` stays an absolute size cap per tour.
+
+**D72. Tours freeze.** Each tour gets `tours.editable_until` = creation + `limits.projectEditableMonths`
+(default 2). After that every change to the tour, its scenes and hotspots returns 423 `tour_frozen`
+("contact the admin"); viewing, sharing and deleting still work. Only an admin moves the date
+(`PATCH /api/admin/tours/:id`, reopen for N months or freeze now). Migration 0006 backfills existing
+tours to creation + 2 months, but at least 14 days after the deploy.
+
+**D73. Renewal checks file admin issues.** On every admin renewal or plan change, and hourly for users
+whose cycle rolled over (`users.usage_checked_at`), tours and frames are recounted against the plan
+plus extras. Over-limit findings go to `admin_issues` (deduplicated per type, user, tour and cycle)
+and are listed and resolved at `/admin/issues`.

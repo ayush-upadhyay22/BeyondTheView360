@@ -43,6 +43,13 @@
       "when": 1797530494292,
       "tag": "0005_list_prices",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1797796096012,
+      "tag": "0006_user_limits_and_freeze",
+      "breakpoints": true
     }
   ]
 }

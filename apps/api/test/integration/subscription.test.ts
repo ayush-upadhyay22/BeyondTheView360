@@ -2,9 +2,17 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import request from 'supertest';
 import { eq } from 'drizzle-orm';
 import { CSRF_HEADER, CSRF_HEADER_VALUE, addMonths } from '@btv/shared';
-import type { AdminOverviewDTO, AdminUserDetailDTO, AdminUserListDTO } from '@btv/shared';
-import { scenes, users } from '@btv/core';
+import type {
+  AdminIssueListDTO,
+  AdminOverviewDTO,
+  AdminUserDetailDTO,
+  AdminUserListDTO,
+  TourDTO,
+  UsageDTO,
+} from '@btv/shared';
+import { scenes, tours, users } from '@btv/core';
 import { ensureAdminAccount } from '../../src/auth/ensure-admin.js';
+import { runDueUsageChecks } from '../../src/services/usage.js';
 import { bootLight, integrationEnabled, signup, type LightStack } from './helpers.js';
 
 type Account = Awaited<ReturnType<typeof signup>>;
@@ -464,6 +472,152 @@ describe.skipIf(!integrationEnabled)('subscriptions, plan limits and the admin d
     expect(over.status).toBe(402);
     expect(over.body.error.code).toBe('plan_limit');
     expect(over.body.error.message).toMatch(/across all your tours/);
+
+    // Admin grants extra projects and frames on top of the plan: the user can create more straight away.
+    const boosted = await patchUser(a, { extraTours: 1, extraScenes: 2 });
+    expect(boosted.status).toBe(200);
+    expect(boosted.body.user).toMatchObject({ extraTours: 1, extraScenes: 2 });
+    const me = (await a.agent.get('/api/auth/me')).body.user;
+    expect(me.limits).toMatchObject({ maxTours: 4, maxScenesPerTour: 5, maxTotalScenes: 5 });
+    expect((await upload(t2)).status).toBe(201);
+    expect((await upload(t2)).status).toBe(201);
+    expect((await upload(t2)).status).toBe(402);
+    // 2 tours already exist; plan(3) + extra(1) = 4 allowed.
+    expect((await a.send('post', '/api/tours', { title: 'Three' })).status).toBe(201);
+    expect((await a.send('post', '/api/tours', { title: 'Four' })).status).toBe(201);
+    expect((await a.send('post', '/api/tours', { title: 'Five' })).status).toBe(402);
+
+    const detail = (await admin.agent.get(`/api/admin/users/${await userId(a)}`)).body
+      .user as AdminUserDetailDTO;
+    expect(detail.events.filter((e) => e.type === 'limits_changed')).toHaveLength(2);
+  });
+
+  it('resets usage monthly, freezes old projects and files renewal issues', async () => {
+    const monthly = `${key}c`;
+    expect(
+      (
+        await admin.send('post', '/api/admin/plans', {
+          key: monthly,
+          name: 'Monthly',
+          priceMonthlyCents: 100,
+          limits: {
+            maxTours: 1,
+            maxScenesPerTour: 2,
+            maxTotalScenes: 2,
+            maxUploadBytes: 2 * 1024 * 1024,
+            projectEditableMonths: 2,
+          },
+          features: [],
+          isPublic: false,
+        })
+      ).status,
+    ).toBe(201);
+    const a = await signup(stack.app);
+    const id = await userId(a);
+    expect((await patchUser(a, { plan: monthly })).status).toBe(200);
+
+    const first = await a.send('post', '/api/tours', { title: 'Old' });
+    expect(first.status).toBe(201);
+    const t1 = first.body.tour as TourDTO;
+    expect(t1.frozen).toBe(false);
+    expect(new Date(t1.editableUntil).getTime()).toBeGreaterThan(Date.now() + 55 * 86_400_000);
+    const over = await a.send('post', '/api/tours', { title: 'Too many' });
+    expect(over.status).toBe(402);
+    expect(over.body.error.message).toMatch(/per month/);
+
+    // A tour from a previous cycle no longer counts: the monthly allowance is back.
+    await stack.db
+      .update(tours)
+      .set({ createdAt: new Date(Date.now() - 40 * 86_400_000) })
+      .where(eq(tours.id, t1.id));
+    const usage = (await a.agent.get('/api/subscription/usage')).body.usage as UsageDTO;
+    expect(usage).toMatchObject({ toursCreated: 0, maxTours: 1, maxTotalScenes: 2 });
+    const second = await a.send('post', '/api/tours', { title: 'New' });
+    expect(second.status).toBe(201);
+    const t2 = second.body.tour as TourDTO;
+
+    // Once the editing window has passed the tour is frozen for the owner.
+    await stack.db
+      .update(tours)
+      .set({ editableUntil: new Date(Date.now() - 1000) })
+      .where(eq(tours.id, t1.id));
+    const frozen = await a.send('patch', `/api/tours/${t1.id}`, { title: 'Renamed' });
+    expect(frozen.status).toBe(423);
+    expect(frozen.body.error.code).toBe('tour_frozen');
+    expect(frozen.body.error.message).toMatch(/Contact the admin/);
+    expect(
+      (
+        await a.send('post', '/api/scenes/presign', {
+          tourId: t1.id,
+          filename: 'a.jpg',
+          contentType: 'image/jpeg',
+          size: 1024 * 1024,
+        })
+      ).status,
+    ).toBe(423);
+    expect((await a.agent.get(`/api/tours/${t1.id}`)).body.tour.frozen).toBe(true);
+
+    // Only an admin can reopen it (and freeze it again).
+    const reopened = await admin.send('patch', `/api/admin/tours/${t1.id}`, { unfreezeMonths: 1 });
+    expect(reopened.status).toBe(200);
+    const reopenedUser = reopened.body.user as AdminUserDetailDTO;
+    expect(reopenedUser.tours.find((t) => t.id === t1.id)?.frozen).toBe(false);
+    expect((await a.send('patch', `/api/tours/${t1.id}`, { title: 'Renamed' })).status).toBe(200);
+    expect((await admin.send('patch', `/api/admin/tours/${t1.id}`, { freeze: true })).status).toBe(
+      200,
+    );
+    expect((await a.send('patch', `/api/tours/${t1.id}`, { title: 'Again' })).status).toBe(423);
+    expect((await admin.send('patch', `/api/admin/tours/${t1.id}`, {})).status).toBe(400);
+    expect((await a.send('patch', `/api/admin/tours/${t1.id}`, { freeze: true })).status).toBe(403);
+
+    // Usage over the plan (e.g. after a downgrade) is reported as admin issues, once per cycle.
+    await stack.db.insert(scenes).values(
+      ['A', 'B', 'C'].map((name) => ({
+        tourId: t2.id,
+        name,
+        originalKey: `k/${name}`,
+        contentType: 'image/jpeg',
+      })),
+    );
+    const checked = await admin.send('post', `/api/admin/users/${id}/check-usage`);
+    expect(checked.status).toBe(200);
+    expect(checked.body.filed).toBe(2);
+    expect((await admin.send('post', `/api/admin/users/${id}/check-usage`)).body.filed).toBe(0);
+    const open = (await admin.agent.get('/api/admin/issues').query({ status: 'open' }))
+      .body as AdminIssueListDTO;
+    const mine = open.issues.filter((i) => i.userId === id);
+    expect(mine.map((i) => i.type).sort()).toEqual([
+      'frames_over_limit',
+      'project_over_frame_limit',
+    ]);
+    expect(mine.find((i) => i.type === 'project_over_frame_limit')?.tourTitle).toBe('New');
+    const overview = (await admin.agent.get('/api/admin/overview')).body as AdminOverviewDTO;
+    expect(overview.openIssues).toBeGreaterThanOrEqual(2);
+    expect(
+      (await admin.send('patch', `/api/admin/issues/${mine[0]!.id}`, { status: 'resolved' }))
+        .status,
+    ).toBe(204);
+    const resolved = (await admin.agent.get('/api/admin/issues').query({ status: 'resolved' }))
+      .body as AdminIssueListDTO;
+    expect(resolved.issues.find((i) => i.id === mine[0]!.id)?.resolvedByEmail).toBe(admin.email);
+    expect((await a.agent.get('/api/admin/issues')).status).toBe(403);
+
+    // The periodic renewal check picks the user up once their cycle has rolled over.
+    const later = new Date(Date.now() + 35 * 86_400_000);
+    await runDueUsageChecks(stack.db, later, 10_000);
+    const [row] = await stack.db
+      .select({ checkedAt: users.usageCheckedAt })
+      .from(users)
+      .where(eq(users.id, id));
+    expect(row!.checkedAt.getTime()).toBe(later.getTime());
+
+    // Frozen tours can still be deleted by their owner.
+    expect((await a.send('delete', `/api/tours/${t1.id}`)).status).toBe(204);
+    const detail = (await admin.agent.get(`/api/admin/users/${id}`)).body
+      .user as AdminUserDetailDTO;
+    expect(detail.events.map((e) => e.type)).toEqual(
+      expect.arrayContaining(['tour_frozen', 'tour_unfrozen']),
+    );
   });
 
   it('lets only the emails in ADMIN_EMAILS into the admin area', async () => {
