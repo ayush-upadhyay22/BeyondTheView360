@@ -1,8 +1,10 @@
-import { useId, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import type { TourVisibility } from '@btv/shared';
+import { downloadBlob, qrFileName, qrJpegBlob, qrPngDataUrl } from '../lib/qr';
 import { embedSnippet, shareUrl } from '../lib/share';
 import { useEntitlements } from '../lib/subscription';
-import { CopyIcon } from './icons';
+import { CopyIcon, DownloadIcon } from './icons';
+import { Spinner } from './feedback';
 import { UpgradeNote } from './subscription';
 
 export function CopyField({
@@ -48,6 +50,98 @@ export function CopyField({
           <CopyIcon size={16} />
           <span aria-live="polite">{copied ? 'Copied' : 'Copy'}</span>
         </button>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * QR code of the share link. Shown blurred until the user asks to see it, so it is not
+ * accidentally scanned off a shared screen; afterwards it can be downloaded as a JPEG.
+ */
+export function QrShare({ url, title }: { url: string; title: string }) {
+  const [revealed, setRevealed] = useState(false);
+  const [preview, setPreview] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [downloading, setDownloading] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    setError(null);
+    qrPngDataUrl(url).then(
+      (data) => !cancelled && setPreview(data),
+      () => !cancelled && setError('Could not create the QR code.'),
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [url]);
+
+  async function download() {
+    setDownloading(true);
+    setError(null);
+    try {
+      downloadBlob(await qrJpegBlob(url), qrFileName(title));
+    } catch {
+      setError('Could not download the QR code. Please try again.');
+    } finally {
+      setDownloading(false);
+    }
+  }
+
+  return (
+    <div>
+      <span className="label">QR code</span>
+      <div className="flex flex-wrap items-center gap-4">
+        <div className="relative h-40 w-40 shrink-0 overflow-hidden rounded-xl bg-white">
+          {preview ? (
+            <img
+              src={preview}
+              alt={revealed ? `QR code for ${title}` : ''}
+              aria-hidden={!revealed}
+              draggable={false}
+              className={`h-full w-full transition duration-300 ${revealed ? '' : 'scale-110 blur-md'}`}
+            />
+          ) : (
+            <div className="grid h-full place-items-center text-ink-900">
+              <Spinner size={20} />
+            </div>
+          )}
+          {!revealed && (
+            <div className="absolute inset-0 grid place-items-center bg-white/40">
+              <button
+                type="button"
+                className="btn-primary px-3 py-1.5 text-xs"
+                disabled={!preview}
+                onClick={() => setRevealed(true)}
+              >
+                Show QR code
+              </button>
+            </div>
+          )}
+        </div>
+        <div className="min-w-0 flex-1 space-y-2 text-sm text-slate-300">
+          <p>
+            Scanning it opens this tour on a phone. It uses the same options as the share link
+            above.
+          </p>
+          {revealed && (
+            <button
+              type="button"
+              className="btn-secondary"
+              disabled={downloading}
+              onClick={() => void download()}
+            >
+              <DownloadIcon size={16} />
+              {downloading ? 'Preparing…' : 'Download JPEG'}
+            </button>
+          )}
+          {error && (
+            <p role="alert" className="text-red-300">
+              {error}
+            </p>
+          )}
+        </div>
       </div>
     </div>
   );
@@ -106,6 +200,7 @@ export function SharePanel({
         </label>
       </fieldset>
       <CopyField label="Share link" value={shareUrl(shareId, undefined, options)} />
+      <QrShare url={shareUrl(shareId, undefined, options)} title={title} />
       {canEmbed ? (
         <CopyField
           label="Embed code"

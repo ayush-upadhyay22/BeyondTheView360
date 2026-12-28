@@ -94,7 +94,7 @@ export function HotspotLayer({
       return;
     }
     e.stopPropagation();
-    target.setPointerCapture(e.pointerId);
+    (e.target as Element).setPointerCapture(e.pointerId);
     const move = (ev: PointerEvent) => {
       if (
         !dragged.current &&
@@ -129,6 +129,9 @@ export function HotspotLayer({
       {hotspots.map((h) => {
         const label = hotspotLabel(h, sceneName);
         const selected = selectedId === h.id;
+        // Floor arrows are drawn tilted, so their square box is much taller than the visible
+        // disc: only the disc itself takes the pointer.
+        const isArrow = h.kind === 'next' || h.kind === 'back';
         return (
           <button
             key={h.id}
@@ -139,9 +142,9 @@ export function HotspotLayer({
             type="button"
             data-viewer-ui
             data-hotspot-kind={h.kind}
-            className={`group pointer-events-auto absolute left-0 top-0 rounded-full focus-visible:outline-none ${
-              editable ? 'cursor-grab active:cursor-grabbing' : 'cursor-pointer'
-            }`}
+            className={`group absolute left-0 top-0 rounded-full focus-visible:outline-none ${
+              isArrow ? 'pointer-events-none' : 'pointer-events-auto'
+            } ${editable ? 'cursor-grab active:cursor-grabbing' : 'cursor-pointer'}`}
             style={{ visibility: 'hidden', touchAction: 'none' }}
             aria-label={hotspotAriaLabel(h, sceneName)}
             title={editable ? `${label} — drag to move, click to edit` : label}
@@ -184,9 +187,9 @@ function Marker({
           className="relative grid h-16 w-16 place-items-center"
           style={{ transform: 'perspective(260px) rotateX(48deg)' }}
         >
-          <span className="absolute inset-0 rounded-full bg-white/25 motion-safe:animate-pulse-ring" />
+          <span className="pointer-events-none absolute inset-0 rounded-full bg-white/25 motion-safe:animate-pulse-ring" />
           <span
-            className={`relative grid h-14 w-14 place-items-center rounded-full border-[3px] border-white bg-black/45 text-white shadow-xl shadow-black/50 backdrop-blur-sm transition group-hover:scale-110 group-hover:bg-brand-500/80 ${ring}`}
+            className={`pointer-events-auto relative grid h-14 w-14 place-items-center rounded-full border-[3px] border-white bg-black/45 text-white shadow-xl shadow-black/50 backdrop-blur-sm transition group-hover:scale-110 group-hover:bg-brand-500/80 ${ring}`}
           >
             {h.kind === 'next' ? (
               <ArrowUpIcon size={28} strokeWidth={2.6} />
@@ -218,7 +221,7 @@ function Marker({
   return (
     <>
       <span className="relative grid h-11 w-11 place-items-center">
-        <span className="absolute inset-0 rounded-full bg-ember-400/50 motion-safe:animate-pulse-ring" />
+        <span className="pointer-events-none absolute inset-0 rounded-full bg-ember-400/50 motion-safe:animate-pulse-ring" />
         <span
           className={`relative grid h-10 w-10 place-items-center rounded-full border-2 border-white/90 bg-ember-500/90 text-white shadow-lg shadow-black/40 ${ring}`}
         >

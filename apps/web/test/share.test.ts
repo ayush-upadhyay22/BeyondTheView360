@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { qrFileName } from '../src/lib/qr';
 import { embedSnippet, embedUrl, shareUrl } from '../src/lib/share';
 
 const origin = 'https://tours.example.com';
@@ -23,5 +24,13 @@ describe('share links', () => {
     );
     const html = embedSnippet('abc123', 'Home', origin, { autoplay: true, ui: false });
     expect(html).toContain('src="https://tours.example.com/embed/abc123?autoplay=1&amp;ui=0"');
+  });
+});
+
+describe('QR download name', () => {
+  it('turns the tour title into a safe JPEG file name', () => {
+    expect(qrFileName('Riverside loft, 2nd floor')).toBe('riverside-loft-2nd-floor-qr.jpg');
+    expect(qrFileName('  ../../etc/passwd  ')).toBe('etc-passwd-qr.jpg');
+    expect(qrFileName('!!!')).toBe('tour-qr.jpg');
   });
 });
