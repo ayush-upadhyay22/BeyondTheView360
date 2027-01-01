@@ -1,6 +1,7 @@
 import { useEffect, useId, useState } from 'react';
 import type { TourVisibility } from '@btv/shared';
-import { downloadBlob, qrFileName, qrJpegBlob, qrPngDataUrl } from '../lib/qr';
+import { copyText } from '../lib/clipboard';
+import { cachedQrPng, downloadBlob, forgetQr, qrFileName, qrJpegBlob, qrPngDataUrl } from '../lib/qr';
 import { embedSnippet, shareUrl } from '../lib/share';
 import { useEntitlements } from '../lib/subscription';
 import { CopyIcon, DownloadIcon } from './icons';
@@ -20,13 +21,8 @@ export function CopyField({
   const [copied, setCopied] = useState(false);
 
   async function copy() {
-    try {
-      await navigator.clipboard.writeText(value);
-    } catch {
-      // Clipboard API unavailable (insecure context): select the text so the user can copy it.
-      (document.getElementById(id) as HTMLInputElement | HTMLTextAreaElement | null)?.select();
-      return;
-    }
+    const ok = await copyText(value);
+    if (!ok) return;
     setCopied(true);
     setTimeout(() => setCopied(false), 1500);
   }
@@ -61,12 +57,20 @@ export function CopyField({
  */
 export function QrShare({ url, title }: { url: string; title: string }) {
   const [revealed, setRevealed] = useState(false);
-  const [preview, setPreview] = useState<string | null>(null);
+  const [preview, setPreview] = useState<string | null>(() => cachedQrPng(url));
   const [error, setError] = useState<string | null>(null);
+  const [downloadError, setDownloadError] = useState<string | null>(null);
   const [downloading, setDownloading] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
+    const cached = cachedQrPng(url);
+    if (cached) {
+      setPreview(cached);
+      setError(null);
+      return;
+    }
+    setPreview(null);
     setError(null);
     qrPngDataUrl(url).then(
       (data) => !cancelled && setPreview(data),
@@ -77,13 +81,21 @@ export function QrShare({ url, title }: { url: string; title: string }) {
     };
   }, [url]);
 
+  function regenerate() {
+    setError(null);
+    setPreview(null);
+    qrPngDataUrl(url, undefined, true).then(setPreview, () =>
+      setError('Could not create the QR code.'),
+    );
+  }
+
   async function download() {
     setDownloading(true);
-    setError(null);
+    setDownloadError(null);
     try {
       downloadBlob(await qrJpegBlob(url), qrFileName(title));
     } catch {
-      setError('Could not download the QR code. Please try again.');
+      setDownloadError('Could not download the QR code. Please try again.');
     } finally {
       setDownloading(false);
     }
@@ -100,8 +112,17 @@ export function QrShare({ url, title }: { url: string; title: string }) {
               alt={revealed ? `QR code for ${title}` : ''}
               aria-hidden={!revealed}
               draggable={false}
+              onError={() => {
+                forgetQr(url);
+                setPreview(null);
+                setError('Could not create the QR code.');
+              }}
               className={`h-full w-full transition duration-300 ${revealed ? '' : 'scale-110 blur-md'}`}
             />
+          ) : error ? (
+            <div className="grid h-full place-items-center px-3 text-center text-xs text-ink-900">
+              QR code unavailable
+            </div>
           ) : (
             <div className="grid h-full place-items-center text-ink-900">
               <Spinner size={20} />
@@ -136,10 +157,20 @@ export function QrShare({ url, title }: { url: string; title: string }) {
               {downloading ? 'Preparing…' : 'Download JPEG'}
             </button>
           )}
-          {error && (
+          {downloadError && (
             <p role="alert" className="text-red-300">
-              {error}
+              {downloadError}
             </p>
+          )}
+          {error && (
+            <div className="space-y-2">
+              <p role="alert" className="text-red-300">
+                {error}
+              </p>
+              <button type="button" className="btn-secondary" onClick={regenerate}>
+                Generate QR code again
+              </button>
+            </div>
           )}
         </div>
       </div>

@@ -43,7 +43,8 @@ describe('canViewTour', () => {
 
 describe('sceneNameFromFilename', () => {
   it('derives readable names', () => {
-    expect(sceneNameFromFilename('living-room_01.jpg')).toBe('living room 01');
+    expect(sceneNameFromFilename('living-room_01.jpg')).toBe('Living Room 01');
+    expect(sceneNameFromFilename('01-hall.jpg')).toBe('Hall');
     expect(sceneNameFromFilename('C:\\photos\\Lobby.JPG')).toBe('Lobby');
     expect(sceneNameFromFilename('.jpg')).toBe('Untitled scene');
   });

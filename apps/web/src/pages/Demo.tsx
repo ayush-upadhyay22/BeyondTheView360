@@ -1,23 +1,25 @@
-import { useMemo } from 'react';
 import { Link } from 'react-router-dom';
-import { BRAND } from '../config';
-import { TourPlayer } from '../viewer/TourPlayer';
-import { createDemoScenes } from '../viewer/demoPanorama';
+import { BRAND, SAMPLE_TOURS } from '../config';
+import { SampleViewer } from '../components/SampleViewer';
 
-/** Self-contained viewer demo: panoramas are drawn in the browser, no uploads needed. */
+/** Full-screen sample tours hosted with the live project. */
 export default function Demo() {
-  const scenes = useMemo(createDemoScenes, []);
   return (
-    <div className="flex h-full flex-col">
-      <div className="flex items-center justify-between border-b border-ink-700 px-4 py-2 text-sm">
-        <Link to="/" className="font-semibold">
+    <div className="flex h-full flex-col bg-ink-950">
+      <div className="flex items-center justify-between border-b border-white/10 px-4 py-3 text-sm">
+        <Link to="/" className="font-display text-lg font-semibold tracking-tight">
           {BRAND.name}
         </Link>
         <span className="hidden text-slate-400 sm:inline">
-          Viewer demo — generated test panoramas
+          Sample tours — {SAMPLE_TOURS.map((tour) => tour.label).join(' and ')}
         </span>
+        <Link to="/signup" className="btn-primary px-3 py-1.5 text-xs">
+          Create a tour
+        </Link>
       </div>
-      <TourPlayer scenes={scenes} title="Viewer demo" className="flex-1" />
+      <div className="min-h-0 flex-1 p-3 sm:p-4">
+        <SampleViewer compact />
+      </div>
     </div>
   );
 }

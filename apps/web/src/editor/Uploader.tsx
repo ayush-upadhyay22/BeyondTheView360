@@ -148,7 +148,7 @@ export function Uploader({
           Landscape 360° · JPEG, PNG or WebP · 4K–8K looks sharpest · up to {formatBytes(maxBytes)}
         </p>
         <p className="mt-1 text-xs text-slate-500">
-          Rooms are linked in the order you add them, e.g. 01-hall, 02-kitchen.
+          Add rooms in walk order. File names like 01-hall become the room name Hall.
         </p>
         <input
           ref={inputRef}

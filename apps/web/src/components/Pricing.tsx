@@ -75,7 +75,7 @@ export function Pricing() {
     <section id="pricing" aria-labelledby="pricing-title" className="scroll-mt-16 pb-24">
       <div className="mx-auto max-w-6xl px-4">
         <div className="mx-auto max-w-2xl text-center">
-          <h2 id="pricing-title" className="text-3xl font-bold tracking-tight">
+          <h2 id="pricing-title" className="font-display text-4xl font-semibold tracking-tight">
             Simple pricing
           </h2>
           <p className="mt-3 text-slate-300">

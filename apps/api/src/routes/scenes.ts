@@ -35,15 +35,21 @@ import { hotspotToDTO, sceneWithHotspotsToDTO } from '../services/dto.js';
 import { parse } from '../validate.js';
 import type { AppDeps } from '../deps.js';
 
-/** "living-room_01.jpg" -> "living room 01" */
+/** "01-hall.jpg" -> "Hall"; "living-room_01.jpg" -> "Living room 01" */
 export function sceneNameFromFilename(filename: string): string {
   const base = filename
     .replace(/^.*[\\/]/, '')
     .replace(/\.[^.]+$/, '')
     .replace(/[_-]+/g, ' ')
+    .replace(/^\d+\s*/, '')
     .replace(/\s+/g, ' ')
     .trim();
-  return base.slice(0, 120) || 'Untitled scene';
+  const titled = base
+    .split(' ')
+    .filter(Boolean)
+    .map((word) => word.charAt(0).toUpperCase() + word.slice(1).toLowerCase())
+    .join(' ');
+  return titled.slice(0, 120) || 'Untitled scene';
 }
 
 export function scenesRouter(deps: AppDeps): Router {

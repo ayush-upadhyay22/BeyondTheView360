@@ -15,6 +15,7 @@ import {
 import { AppHeader, Logo } from '../components/Layout';
 import { Dialog } from '../components/Dialog';
 import { SharePanel } from '../components/SharePanel';
+import { EditorCoach } from '../components/EditorCoach';
 import { ErrorState, FullPageSpinner, Spinner } from '../components/feedback';
 import {
   ArrowDownIcon,
@@ -46,6 +47,7 @@ import {
   useUpdateTour,
 } from '../lib/queries';
 import { shareUrl } from '../lib/share';
+import { readTourPlan, tidySceneName } from '../lib/tourBrief';
 import { TourPlayer, type TourPlayerHandle } from '../viewer/TourPlayer';
 import { Uploader } from '../editor/Uploader';
 import { SceneList } from '../editor/SceneList';
@@ -423,6 +425,28 @@ export default function TourEditor() {
           ) : (
             <UpgradeNote>This tour is read-only until you choose a plan.</UpgradeNote>
           )}
+          {!tour.frozen && canEdit && (
+            <EditorCoach
+              tour={tour}
+              scenes={scenes}
+              plan={readTourPlan(tourId)}
+              onLink={() => runLinkInOrder('missing')}
+              onPublish={() => {
+                updateTour.mutate(
+                  { visibility: 'unlisted' },
+                  { onSuccess: () => setSharing(true) },
+                );
+              }}
+              onShare={() => setSharing(true)}
+              onTidyNames={() => {
+                for (const scene of scenes) {
+                  const name = tidySceneName(scene.name);
+                  if (name !== scene.name) updateScene.mutate({ id: scene.id, name });
+                }
+                setToast('Room names tidied');
+              }}
+            />
+          )}
           <div className="flex items-baseline justify-between">
             <h2 className="text-sm font-semibold">Scenes</h2>
             <span className="text-xs text-slate-500">
@@ -484,25 +508,22 @@ export default function TourEditor() {
               <ChainIcon size={16} /> Link all scenes in order
             </button>
           )}
-          <section
-            aria-labelledby="walk-help"
-            className="space-y-1.5 rounded-xl bg-ink-800/60 p-3 text-xs leading-relaxed text-slate-400"
-          >
-            <h2 id="walk-help" className="font-semibold text-slate-200">
+          <details className="rounded-xl bg-ink-800/60 p-3 text-xs leading-relaxed text-slate-400">
+            <summary className="cursor-pointer font-semibold text-slate-200">
               Building the walk-through
-            </h2>
-            <p>
-              Photos are linked in upload order: each room gets a{' '}
-              <ArrowUpIcon size={11} className="inline" /> next arrow to the following room and a{' '}
-              <ArrowDownIcon size={11} className="inline" /> back arrow. Name files 01-hall,
-              02-kitchen… so they upload in order.
-            </p>
-            <p>Drag an arrow in the viewer onto the doorway it leads through.</p>
-            <p>Drag a scene thumbnail from this list onto the view to add a link there.</p>
-            <p>
-              Use “Add link” to place links by clicking; click an existing hotspot to remove it.
-            </p>
-          </section>
+            </summary>
+            <div className="mt-2 space-y-1.5">
+              <p>
+                Photos are linked in upload order: each room gets a next arrow to the following room
+                and a back arrow. Name files 01-hall, 02-kitchen so they upload in order.
+              </p>
+              <p>Drag an arrow in the viewer onto the doorway it leads through.</p>
+              <p>Drag a scene thumbnail from this list onto the view to add a link there.</p>
+              <p>
+                Use “Add link” to place links by clicking; click an existing hotspot to remove it.
+              </p>
+            </div>
+          </details>
         </aside>
 
         {/* Viewer */}
@@ -620,7 +641,8 @@ export default function TourEditor() {
                 onViewerClick={onViewerClick}
                 emptyState={
                   <p className="max-w-xs text-center text-sm text-slate-400">
-                    Upload a 360° photo on the left. It appears here as soon as it is processed.
+                    Upload the first room on the left, starting at the entrance. It appears here as
+                    soon as it is processed.
                   </p>
                 }
               />

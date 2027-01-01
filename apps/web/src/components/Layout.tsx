@@ -14,7 +14,7 @@ export function Logo({
   return (
     <Link
       to="/"
-      className={`flex shrink-0 items-center gap-2 font-semibold tracking-tight ${className}`}
+      className={`flex shrink-0 items-center gap-2 font-display text-lg font-semibold tracking-tight ${className}`}
       aria-label={compact ? BRAND.name : undefined}
     >
       <img src="/favicon.svg" alt="" width={28} height={28} />
@@ -28,11 +28,17 @@ export function AppHeader({ children }: { children?: ReactNode }) {
   const logout = useLogout();
   const navigate = useNavigate();
   return (
-    <header className="sticky top-0 z-20 border-b border-ink-700 bg-ink-950/85 backdrop-blur">
-      <div className="mx-auto flex h-14 max-w-7xl items-center gap-4 px-4">
+    <header className="sticky top-0 z-20 border-b border-white/10 bg-ink-950/80 backdrop-blur-xl">
+      <div className="mx-auto flex h-16 max-w-7xl items-center gap-4 px-4">
         <Logo />
         <div className="flex min-w-0 flex-1 items-center gap-3">{children}</div>
-        <nav className="flex items-center gap-2 text-sm">
+        <nav className="flex items-center gap-1 text-sm sm:gap-2">
+          <a href="/#sample" className="btn-ghost hidden sm:inline-flex">
+            Sample
+          </a>
+          <a href="/#pricing" className="btn-ghost hidden md:inline-flex">
+            Pricing
+          </a>
           {me.data ? (
             <>
               <Link to="/app" className="btn-ghost">

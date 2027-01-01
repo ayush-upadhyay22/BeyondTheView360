@@ -5,6 +5,7 @@ import { Logo } from '../components/Layout';
 import { FullPageSpinner, InlineError } from '../components/feedback';
 import { errorMessage } from '../lib/api';
 import { useLogin, useLogout, useMe, useSignup } from '../lib/auth';
+import { readPendingBrief } from '../lib/tourBrief';
 
 /** Only allow same-app relative redirects (prevents open redirects via ?next=). */
 function safeNext(next: string | null, fallback = '/app'): string {
@@ -21,10 +22,11 @@ function AuthCard({
   children: ReactNode;
 }) {
   return (
-    <div className="flex min-h-full flex-col items-center justify-center px-4 py-12">
-      <Logo className="mb-8 text-lg" />
+    <div className="relative flex min-h-full flex-col items-center justify-center px-4 py-12">
+      <div className="pointer-events-none absolute inset-0 -z-10 bg-[radial-gradient(ellipse_at_top,rgba(232,196,122,0.16),transparent_55%),radial-gradient(ellipse_at_bottom,rgba(56,189,248,0.1),transparent_50%)]" />
+      <Logo className="mb-8 text-xl" />
       <div className="card w-full max-w-sm p-6 sm:p-8">
-        <h1 className="text-xl font-semibold">{title}</h1>
+        <h1 className="font-display text-3xl font-semibold">{title}</h1>
         <p className="mb-6 mt-1 text-sm text-slate-400">{subtitle}</p>
         {children}
       </div>
@@ -204,6 +206,7 @@ export function Signup() {
   const navigate = useNavigate();
   const f = useAuthForm();
   const [touched, setTouched] = useState(false);
+  const pendingBrief = readPendingBrief();
 
   if (me.isPending) return <FullPageSpinner />;
   if (me.data) return <Navigate to="/app" replace />;
@@ -225,7 +228,10 @@ export function Signup() {
       title="Create your account"
       subtitle={
         <>
-          Start with a free trial, no card needed. Already have an account?{' '}
+          {pendingBrief
+            ? 'Your tour plan is saved. Create an account and the assistant will open it on your dashboard.'
+            : 'Start with a free trial, no card needed.'}{' '}
+          Already have an account?{' '}
           <Link className="text-brand-300 hover:underline" to="/login">
             Log in
           </Link>

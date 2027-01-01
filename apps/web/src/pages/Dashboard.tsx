@@ -4,6 +4,7 @@ import type { TourSummaryDTO, TourVisibility } from '@btv/shared';
 import { PageShell } from '../components/Layout';
 import { Dialog } from '../components/Dialog';
 import { SharePanel } from '../components/SharePanel';
+import { TourAssistant } from '../components/TourAssistant';
 import { EmptyState, ErrorState, InlineError } from '../components/feedback';
 import { EyeIcon, ImagesIcon, LinkIcon, PlusIcon, TrashIcon } from '../components/icons';
 import { errorMessage } from '../lib/api';
@@ -11,6 +12,7 @@ import { useMe } from '../lib/auth';
 import { useEntitlements, useUsage } from '../lib/subscription';
 import { formatDate } from '../lib/format';
 import { useCreateTour, useDeleteTour, useTours } from '../lib/queries';
+import { clearPendingBrief, readPendingBrief, saveTourPlan, type TourPlan } from '../lib/tourBrief';
 
 const VISIBILITY_STYLE: Record<TourVisibility, string> = {
   private: 'bg-slate-500/20 text-slate-300',
@@ -44,11 +46,21 @@ function CreateTourForm({
   const atLimit = max > 0 && used >= max;
   const blocked = atLimit || !canEdit;
 
+  function createFromTitle(nextTitle: string, plan?: TourPlan) {
+    const t = nextTitle.trim();
+    if (!t) return;
+    create.mutate(t, {
+      onSuccess: (tour) => {
+        if (plan) saveTourPlan(tour.id, plan);
+        clearPendingBrief();
+        navigate(`/app/tours/${tour.id}`);
+      },
+    });
+  }
+
   function submit(e: FormEvent) {
     e.preventDefault();
-    const t = title.trim();
-    if (!t) return;
-    create.mutate(t, { onSuccess: (tour) => navigate(`/app/tours/${tour.id}`) });
+    createFromTitle(title);
   }
 
   return (
@@ -97,6 +109,61 @@ function CreateTourForm({
         </div>
       )}
     </form>
+  );
+}
+
+function CreateTourPanel({
+  used,
+  max,
+  resetsOn,
+}: {
+  used: number;
+  max: number;
+  resetsOn: string | null;
+}) {
+  const create = useCreateTour();
+  const navigate = useNavigate();
+  const { canEdit } = useEntitlements();
+  const atLimit = max > 0 && used >= max;
+  const blocked = atLimit || !canEdit;
+  const pending = readPendingBrief();
+
+  function createFromPlan(plan: TourPlan) {
+    if (blocked) return;
+    create.mutate(plan.title, {
+      onSuccess: (tour) => {
+        saveTourPlan(tour.id, plan);
+        clearPendingBrief();
+        navigate(`/app/tours/${tour.id}`);
+      },
+    });
+  }
+
+  return (
+    <div className="space-y-4">
+      <TourAssistant
+        initialBrief={pending}
+        actionLabel="Create this tour"
+        busy={create.isPending}
+        disabled={blocked}
+        onPlan={createFromPlan}
+      />
+      {blocked && (
+        <p className="text-sm text-amber-300">
+          {atLimit ? 'Monthly tour limit reached.' : 'Choose a plan to create tours.'}{' '}
+          <Link to="/app/plans" className="underline">
+            View plans
+          </Link>
+        </p>
+      )}
+      {create.isError && <InlineError>{errorMessage(create.error)}</InlineError>}
+      <details className="rounded-2xl border border-white/10 bg-white/5 px-4 py-3">
+        <summary className="cursor-pointer text-sm text-slate-300">Or name a tour yourself</summary>
+        <div className="mt-3">
+          <CreateTourForm used={used} max={max} resetsOn={resetsOn} />
+        </div>
+      </details>
+    </div>
   );
 }
 
@@ -217,12 +284,14 @@ export default function Dashboard() {
     <PageShell>
       <div className="mx-auto max-w-7xl space-y-8 px-4 py-8">
         <div>
-          <h1 className="text-2xl font-semibold">My tours</h1>
-          <p className="text-sm text-slate-400">Create a tour, upload 360° photos, link them up.</p>
+          <h1 className="font-display text-3xl font-semibold">My tours</h1>
+          <p className="text-sm text-slate-400">
+            Describe the space, upload the rooms, then share the walk.
+          </p>
         </div>
 
         {tours.data && !usage.isPending && (
-          <CreateTourForm
+          <CreateTourPanel
             used={usage.data?.toursCreated ?? 0}
             max={maxTours}
             resetsOn={usage.data?.cycleEnd ?? null}
@@ -245,7 +314,7 @@ export default function Dashboard() {
           <EmptyState
             icon={<ImagesIcon size={40} />}
             title="No tours yet"
-            message="Give your first tour a name above, then drop your equirectangular photos into the editor."
+            message="Describe the property above. The assistant will name the tour and list the rooms to photograph."
           />
         ) : (
           <ul className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">

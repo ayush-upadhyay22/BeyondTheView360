@@ -2,45 +2,101 @@
 @tailwind components;
 @tailwind utilities;
 
+@font-face {
+  font-family: Outfit;
+  src: url('/fonts/outfit-400.woff2') format('woff2');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: Outfit;
+  src: url('/fonts/outfit-500.woff2') format('woff2');
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: Outfit;
+  src: url('/fonts/outfit-600.woff2') format('woff2');
+  font-weight: 600;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: Outfit;
+  src: url('/fonts/outfit-700.woff2') format('woff2');
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Cormorant Garamond';
+  src: url('/fonts/cormorant-500.woff2') format('woff2');
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Cormorant Garamond';
+  src: url('/fonts/cormorant-600.woff2') format('woff2');
+  font-weight: 600;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Cormorant Garamond';
+  src: url('/fonts/cormorant-700.woff2') format('woff2');
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+
 @layer base {
   :root {
     color-scheme: dark;
   }
+  html {
+    scroll-behavior: smooth;
+  }
+  body {
+    @apply bg-ink-950 font-sans text-stone-100 antialiased;
+  }
   :focus-visible {
-    @apply outline-none ring-2 ring-brand-400 ring-offset-2 ring-offset-ink-950;
+    @apply outline-none ring-2 ring-ember-400 ring-offset-2 ring-offset-ink-950;
   }
 }
 
 @layer components {
   .btn {
-    @apply inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-medium transition
+    @apply inline-flex items-center justify-center gap-2 rounded-full px-4 py-2 text-sm font-medium transition
       disabled:cursor-not-allowed disabled:opacity-50;
   }
   .btn-primary {
-    @apply btn bg-brand-500 text-white shadow-lg shadow-brand-500/20 hover:bg-brand-400;
+    @apply btn bg-ember-400 text-ink-950 shadow-lg shadow-ember-400/20 hover:bg-amber-300;
   }
   .btn-secondary {
-    @apply btn border border-ink-600 bg-ink-800 text-slate-100 hover:border-slate-500 hover:bg-ink-700;
+    @apply btn border border-white/15 bg-white/5 text-stone-100 hover:border-white/30 hover:bg-white/10;
   }
   .btn-ghost {
-    @apply btn text-slate-300 hover:bg-ink-700 hover:text-white;
+    @apply btn text-slate-300 hover:bg-white/5 hover:text-white;
   }
   .btn-danger {
     @apply btn border border-red-500/40 bg-red-500/10 text-red-300 hover:bg-red-500/20;
   }
   .input {
-    @apply w-full rounded-lg border border-ink-600 bg-ink-900 px-3 py-2 text-sm text-slate-100 placeholder:text-slate-500
-      focus:border-brand-400 focus:outline-none focus:ring-1 focus:ring-brand-400;
+    @apply w-full rounded-xl border border-white/10 bg-ink-900 px-3 py-2.5 text-sm text-slate-100 placeholder:text-slate-500
+      focus:border-ember-400 focus:outline-none focus:ring-1 focus:ring-ember-400;
   }
   .label {
     @apply mb-1 block text-xs font-medium uppercase tracking-wide text-slate-400;
   }
   .card {
-    @apply rounded-2xl border border-ink-700 bg-ink-900/80 shadow-xl shadow-black/20;
+    @apply rounded-2xl border border-white/10 bg-ink-900/70 shadow-xl shadow-black/20 backdrop-blur;
   }
   .viewer-btn {
     @apply grid h-10 w-10 place-items-center rounded-full bg-black/55 text-white backdrop-blur transition
-      hover:bg-black/75 aria-pressed:bg-brand-500 aria-pressed:text-white;
+      hover:bg-black/75 aria-pressed:bg-ember-400 aria-pressed:text-ink-950;
   }
   .skeleton {
     @apply relative overflow-hidden rounded-lg bg-ink-800 before:absolute before:inset-0 before:-translate-x-full

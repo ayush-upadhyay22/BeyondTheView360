@@ -7,10 +7,10 @@ export default {
       colors: {
         ink: {
           950: '#070b14',
-          900: '#0b1220',
-          800: '#111a2e',
-          700: '#1a2540',
-          600: '#26334f',
+          900: '#0c1220',
+          800: '#141c2e',
+          700: '#1c2740',
+          600: '#2a3854',
         },
         brand: {
           300: '#7dd3fc',
@@ -19,20 +19,14 @@ export default {
           600: '#0284c7',
         },
         ember: {
-          400: '#fbbf24',
-          500: '#f59e0b',
+          300: '#f3d59a',
+          400: '#e8c47a',
+          500: '#d4a24a',
         },
       },
       fontFamily: {
-        sans: [
-          'Inter',
-          'ui-sans-serif',
-          'system-ui',
-          '-apple-system',
-          'Segoe UI',
-          'Roboto',
-          'sans-serif',
-        ],
+        sans: ['Outfit', 'ui-sans-serif', 'system-ui', '-apple-system', 'Segoe UI', 'sans-serif'],
+        display: ['"Cormorant Garamond"', 'Georgia', 'Times New Roman', 'serif'],
       },
       keyframes: {
         shimmer: { '100%': { transform: 'translateX(100%)' } },

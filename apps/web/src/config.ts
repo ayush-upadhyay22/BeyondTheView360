@@ -12,3 +12,56 @@ export const BRAND = {
 } as const;
 
 export const API_BASE_URL: string = import.meta.env.VITE_API_BASE_URL || '/api';
+
+/** Hosted sample tours visitors can walk before creating an account. */
+export const SAMPLE_HOST =
+  'http://beyondtheview360prod-env.eba-wuh5mimi.ap-south-1.elasticbeanstalk.com';
+
+export const SAMPLE_TOURS = [
+  {
+    key: 'row-house',
+    label: 'Row house',
+    title: 'Row house',
+    shareId: 'P6i9R6PG5e',
+    blurb: 'A 20×50 row house, walked from the entrance through the rooms.',
+  },
+  {
+    key: 'villa',
+    label: 'Villa',
+    title: 'Villa',
+    shareId: 'BKSWNS9byM',
+    blurb: 'A villa with hall, dining, kitchen, master bedroom and a floor plan.',
+  },
+] as const;
+
+export type SampleTour = (typeof SAMPLE_TOURS)[number];
+
+function sampleOrigin(): string {
+  if (typeof window === 'undefined') return SAMPLE_HOST;
+  try {
+    if (window.location.hostname === new URL(SAMPLE_HOST).hostname) return window.location.origin;
+  } catch {
+    // Fall through to the hosted origin.
+  }
+  return SAMPLE_HOST;
+}
+
+export function sampleTourHref(shareId: string): string {
+  const path = `/t/${shareId}`;
+  const origin = sampleOrigin();
+  return origin === (typeof window !== 'undefined' ? window.location.origin : '')
+    ? path
+    : `${origin}${path}`;
+}
+
+export function sampleEmbedSrc(shareId: string): string {
+  const path = `/embed/${shareId}`;
+  const origin = sampleOrigin();
+  return origin === (typeof window !== 'undefined' ? window.location.origin : '')
+    ? path
+    : `${origin}${path}`;
+}
+
+export function sampleTourIsExternal(shareId: string): boolean {
+  return /^https?:\/\//i.test(sampleTourHref(shareId));
+}
