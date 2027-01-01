@@ -4,7 +4,6 @@ import type { TourSummaryDTO, TourVisibility } from '@btv/shared';
 import { PageShell } from '../components/Layout';
 import { Dialog } from '../components/Dialog';
 import { SharePanel } from '../components/SharePanel';
-import { TourAssistant } from '../components/TourAssistant';
 import { EmptyState, ErrorState, InlineError } from '../components/feedback';
 import { EyeIcon, ImagesIcon, LinkIcon, PlusIcon, TrashIcon } from '../components/icons';
 import { errorMessage } from '../lib/api';
@@ -12,7 +11,6 @@ import { useMe } from '../lib/auth';
 import { useEntitlements, useUsage } from '../lib/subscription';
 import { formatDate } from '../lib/format';
 import { useCreateTour, useDeleteTour, useTours } from '../lib/queries';
-import { clearPendingBrief, readPendingBrief, saveTourPlan, type TourPlan } from '../lib/tourBrief';
 
 const VISIBILITY_STYLE: Record<TourVisibility, string> = {
   private: 'bg-slate-500/20 text-slate-300',
@@ -46,25 +44,20 @@ function CreateTourForm({
   const atLimit = max > 0 && used >= max;
   const blocked = atLimit || !canEdit;
 
-  function createFromTitle(nextTitle: string, plan?: TourPlan) {
-    const t = nextTitle.trim();
+  function submit(e: FormEvent) {
+    e.preventDefault();
+    const t = title.trim();
     if (!t) return;
     create.mutate(t, {
-      onSuccess: (tour) => {
-        if (plan) saveTourPlan(tour.id, plan);
-        clearPendingBrief();
-        navigate(`/app/tours/${tour.id}`);
-      },
+      onSuccess: (tour) => navigate(`/app/tours/${tour.id}`),
     });
   }
 
-  function submit(e: FormEvent) {
-    e.preventDefault();
-    createFromTitle(title);
-  }
-
   return (
-    <form onSubmit={submit} className="card flex flex-col gap-3 p-4 sm:flex-row sm:items-end">
+    <form
+      onSubmit={submit}
+      className="card flex flex-col gap-3 rounded-[1.5rem] p-4 sm:flex-row sm:items-end"
+    >
       <div className="flex-1">
         <label className="label" htmlFor="new-tour">
           New tour
@@ -112,61 +105,6 @@ function CreateTourForm({
   );
 }
 
-function CreateTourPanel({
-  used,
-  max,
-  resetsOn,
-}: {
-  used: number;
-  max: number;
-  resetsOn: string | null;
-}) {
-  const create = useCreateTour();
-  const navigate = useNavigate();
-  const { canEdit } = useEntitlements();
-  const atLimit = max > 0 && used >= max;
-  const blocked = atLimit || !canEdit;
-  const pending = readPendingBrief();
-
-  function createFromPlan(plan: TourPlan) {
-    if (blocked) return;
-    create.mutate(plan.title, {
-      onSuccess: (tour) => {
-        saveTourPlan(tour.id, plan);
-        clearPendingBrief();
-        navigate(`/app/tours/${tour.id}`);
-      },
-    });
-  }
-
-  return (
-    <div className="space-y-4">
-      <TourAssistant
-        initialBrief={pending}
-        actionLabel="Create this tour"
-        busy={create.isPending}
-        disabled={blocked}
-        onPlan={createFromPlan}
-      />
-      {blocked && (
-        <p className="text-sm text-amber-300">
-          {atLimit ? 'Monthly tour limit reached.' : 'Choose a plan to create tours.'}{' '}
-          <Link to="/app/plans" className="underline">
-            View plans
-          </Link>
-        </p>
-      )}
-      {create.isError && <InlineError>{errorMessage(create.error)}</InlineError>}
-      <details className="rounded-2xl border border-white/10 bg-white/5 px-4 py-3">
-        <summary className="cursor-pointer text-sm text-slate-300">Or name a tour yourself</summary>
-        <div className="mt-3">
-          <CreateTourForm used={used} max={max} resetsOn={resetsOn} />
-        </div>
-      </details>
-    </div>
-  );
-}
-
 function TourCard({
   tour,
   onShare,
@@ -177,65 +115,71 @@ function TourCard({
   onDelete: () => void;
 }) {
   return (
-    <li className="card group flex flex-col overflow-hidden">
+    <li className="group overflow-hidden rounded-[1.6rem] border border-white/10 bg-ink-900/70 shadow-xl shadow-black/20">
       <Link
         to={`/app/tours/${tour.id}`}
-        className="relative block aspect-[2/1] bg-ink-800"
-        aria-label={`Edit ${tour.title}`}
+        className="relative block aspect-[16/10] bg-ink-800"
+        aria-label={`Open ${tour.title}`}
       >
         {tour.thumbnailUrl ? (
           <img
             src={tour.thumbnailUrl}
             alt=""
             loading="lazy"
-            className="h-full w-full object-cover transition duration-500 group-hover:scale-[1.03]"
+            className="h-full w-full object-cover transition duration-700 group-hover:scale-[1.04]"
           />
         ) : (
           <div className="grid h-full place-items-center text-slate-600">
             <ImagesIcon size={36} />
           </div>
         )}
-      </Link>
-      <div className="flex flex-1 flex-col gap-3 p-4">
-        <div className="flex items-start justify-between gap-2">
-          <Link
-            to={`/app/tours/${tour.id}`}
-            className="line-clamp-2 font-semibold hover:text-brand-200"
-          >
-            {tour.title}
-          </Link>
-          <div className="flex shrink-0 gap-1">
-            {tour.frozen && (
-              <span
-                className="rounded-full bg-sky-500/15 px-2 py-0.5 text-xs font-medium text-sky-200"
-                title="The editing period has ended. Contact the admin to make changes."
-              >
-                Frozen
-              </span>
-            )}
-            <VisibilityBadge visibility={tour.visibility} />
+        <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-ink-950 via-ink-950/55 to-transparent px-4 pb-4 pt-16">
+          <div className="flex items-start justify-between gap-2">
+            <p className="line-clamp-2 font-display text-2xl font-semibold text-stone-50">
+              {tour.title}
+            </p>
+            <div className="flex shrink-0 gap-1">
+              {tour.frozen && (
+                <span
+                  className="rounded-full bg-ember-400/20 px-2 py-0.5 text-xs font-medium text-ember-200"
+                  title="The editing period has ended. Contact the admin to make changes."
+                >
+                  Frozen
+                </span>
+              )}
+              <VisibilityBadge visibility={tour.visibility} />
+            </div>
           </div>
         </div>
-        <div className="flex gap-4 text-xs text-slate-400">
-          <span>
+      </Link>
+      <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
+        <div className="min-w-0 text-xs text-slate-400">
+          <p>
             {tour.sceneCount} {tour.sceneCount === 1 ? 'scene' : 'scenes'}
-          </span>
-          <span className="flex items-center gap-1">
-            <EyeIcon size={14} /> {tour.viewCount.toLocaleString()} views
-          </span>
-          {!tour.frozen && <span>Editable until {formatDate(tour.editableUntil)}</span>}
+            <span className="mx-1.5 text-slate-600">·</span>
+            <span className="inline-flex items-center gap-1">
+              <EyeIcon size={13} /> {tour.viewCount.toLocaleString()} views
+            </span>
+          </p>
+          {!tour.frozen && (
+            <p className="mt-0.5 truncate">Editable until {formatDate(tour.editableUntil)}</p>
+          )}
         </div>
-        <div className="mt-auto flex gap-2">
-          <Link to={`/app/tours/${tour.id}`} className="btn-secondary flex-1">
-            {tour.frozen ? 'View' : 'Edit'}
+        <div className="flex shrink-0 gap-1">
+          <Link to={`/app/tours/${tour.id}`} className="btn-primary px-3 py-1.5 text-xs">
+            {tour.frozen ? 'View tour' : 'Open tour'}
           </Link>
-          <button type="button" className="btn-secondary" onClick={onShare}>
+          <button
+            type="button"
+            className="btn-ghost px-2.5"
+            onClick={onShare}
+            aria-label={`Share ${tour.title}`}
+          >
             <LinkIcon size={16} />
-            Share
           </button>
           <button
             type="button"
-            className="btn-ghost px-3"
+            className="btn-ghost px-2.5"
             onClick={onDelete}
             aria-label={`Delete ${tour.title}`}
           >
@@ -251,8 +195,11 @@ function TourGridSkeleton() {
   return (
     <ul className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3" aria-hidden="true">
       {[0, 1, 2].map((i) => (
-        <li key={i} className="card overflow-hidden">
-          <div className="skeleton aspect-[2/1] rounded-none" />
+        <li
+          key={i}
+          className="overflow-hidden rounded-[1.6rem] border border-white/10 bg-ink-900/70"
+        >
+          <div className="skeleton aspect-[16/10] rounded-none" />
           <div className="space-y-3 p-4">
             <div className="skeleton h-5 w-2/3" />
             <div className="skeleton h-4 w-1/3" />
@@ -284,14 +231,14 @@ export default function Dashboard() {
     <PageShell>
       <div className="mx-auto max-w-7xl space-y-8 px-4 py-8">
         <div>
-          <h1 className="font-display text-3xl font-semibold">My tours</h1>
+          <h1 className="font-display text-4xl font-semibold">My tours</h1>
           <p className="text-sm text-slate-400">
-            Describe the space, upload the rooms, then share the walk.
+            Create a tour, upload the rooms, then share the walk.
           </p>
         </div>
 
         {tours.data && !usage.isPending && (
-          <CreateTourPanel
+          <CreateTourForm
             used={usage.data?.toursCreated ?? 0}
             max={maxTours}
             resetsOn={usage.data?.cycleEnd ?? null}
@@ -314,7 +261,7 @@ export default function Dashboard() {
           <EmptyState
             icon={<ImagesIcon size={40} />}
             title="No tours yet"
-            message="Describe the property above. The assistant will name the tour and list the rooms to photograph."
+            message="Create a tour above, then upload 360° photos in walk order."
           />
         ) : (
           <ul className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">

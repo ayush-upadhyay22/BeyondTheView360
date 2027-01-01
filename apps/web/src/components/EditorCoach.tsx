@@ -95,7 +95,7 @@ export function EditorCoach({
     >
       <div>
         <p className="text-[11px] font-medium uppercase tracking-[0.16em] text-ember-400">
-          Tour assistant
+          Next step
         </p>
         <h2 id="coach-heading" className="mt-1 text-sm font-semibold text-stone-50">
           {step.title}

@@ -28,25 +28,33 @@ import {
   type WalkPose,
 } from '@btv/shared';
 import {
-  ChevronDownIcon,
-  ChevronUpIcon,
   CloseIcon,
   ExpandIcon,
   GogglesIcon,
   HdIcon,
   MinusIcon,
   PhoneTiltIcon,
-  PlayIcon,
   PlusIcon,
   RefreshIcon,
   RotateIcon,
   ShrinkIcon,
-  StopIcon,
 } from '../components/icons';
 import { PanoramaEngine, WebGLUnavailableError } from './PanoramaEngine';
 import { HotspotLayer } from './HotspotLayer';
 import { MiniMap } from './MiniMap';
 import { deviceProfile, prefersReducedMotion, supportsGyroscope } from './device';
+import {
+  CompassChip,
+  ControlRail,
+  HelpButton,
+  HelpSheet,
+  InfoCard,
+  LoadingVeil,
+  OnboardingHint,
+  SceneDock,
+  TitleChip,
+  WalkButton,
+} from './ViewerChrome';
 
 export interface TourPlayerHandle {
   getView: () => View | null;
@@ -67,6 +75,8 @@ export interface TourPlayerProps {
   /** "full" = public page, "minimal" = editor preview, "none" = no controls at all (?ui=0). */
   chrome?: 'full' | 'minimal' | 'none';
   title?: string;
+  /** Shown in the help sheet on the public viewer. */
+  description?: string;
   autorotate?: boolean;
   /** Start the guided walk as soon as the first scene is visible (?autoplay=1). */
   autoplay?: boolean;
@@ -124,6 +134,7 @@ export const TourPlayer = forwardRef<TourPlayerHandle, TourPlayerProps>(function
     onSceneChange,
     chrome = 'full',
     title,
+    description,
     autorotate = true,
     autoplay = false,
     floorPlan,
@@ -164,6 +175,8 @@ export const TourPlayer = forwardRef<TourPlayerHandle, TourPlayerProps>(function
   const [pseudoFullscreen, setPseudoFullscreen] = useState(false);
   const [stripOpen, setStripOpen] = useState(true);
   const [openInfo, setOpenInfo] = useState<HotspotDTO | null>(null);
+  const [helpOpen, setHelpOpen] = useState(false);
+  const [hintVisible, setHintVisible] = useState(chrome === 'full');
   const [imageState, setImageState] = useState<'loading' | 'ready' | 'error'>('loading');
   const [heading, setHeading] = useState(0);
   const [reloadKey, setReloadKey] = useState(0);
@@ -203,6 +216,7 @@ export const TourPlayer = forwardRef<TourPlayerHandle, TourPlayerProps>(function
         onInteract: () => {
           setRotating(false);
           setGuided(false);
+          setHintVisible(false);
         },
       });
     } catch (err) {
@@ -584,7 +598,12 @@ export const TourPlayer = forwardRef<TourPlayerHandle, TourPlayerProps>(function
       '+': () => engine.zoomBy(-5),
       '=': () => engine.zoomBy(-5),
       '-': () => engine.zoomBy(5),
-      Escape: () => (openInfo ? setOpenInfo(null) : stereo && void toggleStereo()),
+      Escape: () =>
+        helpOpen
+          ? setHelpOpen(false)
+          : openInfo
+            ? setOpenInfo(null)
+            : stereo && void toggleStereo(),
     };
     const action = actions[e.key];
     if (action) {
@@ -598,6 +617,15 @@ export const TourPlayer = forwardRef<TourPlayerHandle, TourPlayerProps>(function
   const showChrome = chrome !== 'none' && !stereo;
   const isFull = fullscreen || pseudoFullscreen;
   const stripVisible = showChrome && scenes.length > 1 && stripOpen;
+  const headingDegrees = scene
+    ? Math.round(normalizeYaw(heading - scene.northOffset) + 360) % 360
+    : 0;
+
+  useEffect(() => {
+    if (chrome !== 'full' || !hintVisible) return;
+    const timer = window.setTimeout(() => setHintVisible(false), 5600);
+    return () => window.clearTimeout(timer);
+  }, [chrome, hintVisible]);
 
   // ------------------------------------------------------------------ render
   return (
@@ -611,6 +639,7 @@ export const TourPlayer = forwardRef<TourPlayerHandle, TourPlayerProps>(function
       aria-label={title ? `360° tour: ${title}` : '360° viewer'}
       aria-busy={walking || undefined}
       onPointerDownCapture={(e) => {
+        setHintVisible(false);
         // Any click or drag (except on the Walk through button itself) ends the guided walk.
         if (guidedRef.current && !(e.target as HTMLElement).closest('[data-walk-button]')) {
           stopGuided();
@@ -648,11 +677,7 @@ export const TourPlayer = forwardRef<TourPlayerHandle, TourPlayerProps>(function
         style={{ opacity: 0 }}
         aria-hidden="true"
       />
-      {walkLoading && (
-        <div className="pointer-events-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 rounded-full bg-white/10 px-3 py-1 text-xs text-slate-200">
-          Loading the next room…
-        </div>
-      )}
+      {walkLoading && <LoadingVeil label="Loading the next room…" />}
       <p className="sr-only" aria-live="polite">
         {scene ? `Now in ${scene.name}` : ''}
       </p>
@@ -668,6 +693,9 @@ export const TourPlayer = forwardRef<TourPlayerHandle, TourPlayerProps>(function
       )}
 
       {/* Status overlays */}
+      {engineState.status === 'starting' && (
+        <LoadingVeil label="Preparing the 360° view…" fullscreen />
+      )}
       {engineState.status === 'error' && (
         <Overlay>
           <p className="max-w-sm text-center text-sm text-slate-300">{engineState.message}</p>
@@ -695,35 +723,16 @@ export const TourPlayer = forwardRef<TourPlayerHandle, TourPlayerProps>(function
           </div>
         </Overlay>
       )}
-      {imageState === 'loading' && variant && !walking && (
-        <div className="pointer-events-none absolute left-1/2 top-3 -translate-x-1/2 rounded-full bg-black/60 px-3 py-1 text-xs text-slate-200 backdrop-blur">
-          Loading {variant.width >= 4096 ? 'high-resolution ' : ''}image…
-        </div>
+      {imageState === 'loading' && variant && !walking && engineState.status === 'ready' && (
+        <LoadingVeil label={`Loading ${variant.width >= 4096 ? 'high-resolution ' : ''}scene…`} />
       )}
 
       {showChrome && title && chrome === 'full' && (
-        <div className="pointer-events-none absolute left-0 right-0 top-0 bg-gradient-to-b from-black/60 to-transparent p-4">
-          <h1 className="text-lg font-semibold drop-shadow">{title}</h1>
-          {scene && <p className="text-sm text-slate-200/90">{scene.name}</p>}
-        </div>
+        <TitleChip title={title} sceneName={scene?.name} />
       )}
 
       {showChrome && chrome === 'full' && scene && (
-        <div
-          className="absolute right-3 top-3 grid h-12 w-12 place-items-center rounded-full bg-black/55 backdrop-blur"
-          role="img"
-          aria-label={`Compass: facing ${Math.round(normalizeYaw(heading - scene.northOffset) + 360) % 360} degrees from north`}
-        >
-          <div
-            className="relative h-9 w-9"
-            style={{ transform: `rotate(${-(heading - scene.northOffset)}deg)` }}
-          >
-            <span className="absolute left-1/2 top-0 -translate-x-1/2 text-[10px] font-bold text-red-400">
-              N
-            </span>
-            <span className="absolute left-1/2 top-3 h-3 w-0.5 -translate-x-1/2 rounded bg-red-400" />
-          </div>
-        </div>
+        <CompassChip heading={heading - scene.northOffset} degrees={headingDegrees} />
       )}
 
       {showChrome && floorPlan && scene && (
@@ -732,37 +741,19 @@ export const TourPlayer = forwardRef<TourPlayerHandle, TourPlayerProps>(function
           scenes={scenes}
           currentId={scene.id}
           heading={heading}
-          className={chrome === 'full' && title ? 'top-20' : 'top-3'}
+          className={chrome === 'full' && title ? 'top-[5.25rem]' : 'top-3'}
           onSelect={(id, walkYaw) => void walkTo(id, walkYaw)}
         />
       )}
 
-      {/* Guided walk */}
       {showChrome && canGuide && (
-        <button
-          type="button"
-          data-viewer-ui
-          data-walk-button
-          aria-pressed={guided}
-          onClick={() => (guided ? stopGuided() : startGuided())}
-          className={`absolute left-3 flex items-center gap-2 rounded-full border px-4 py-2 text-sm font-semibold shadow-lg backdrop-blur transition ${
-            stripVisible ? 'bottom-28' : 'bottom-3'
-          } ${
-            guided
-              ? 'border-white/80 bg-white text-ink-950 hover:bg-slate-200'
-              : 'border-white/20 bg-black/55 text-white hover:bg-black/75'
-          }`}
-        >
-          {guided ? <StopIcon size={16} /> : <PlayIcon size={16} />}
-          {guided ? 'Stop' : 'Walk through'}
-        </button>
+        <WalkButton guided={guided} onToggle={() => (guided ? stopGuided() : startGuided())} />
       )}
 
-      {/* Controls */}
       {chrome !== 'none' && (
-        <div
-          data-viewer-ui
-          className={`absolute right-3 flex flex-col gap-2 ${stripVisible ? 'bottom-28' : 'bottom-3'}`}
+        <ControlRail
+          dockOpen={stripVisible && !stereo}
+          dockPresent={showChrome && scenes.length > 1}
         >
           {stereo ? (
             <button
@@ -775,6 +766,7 @@ export const TourPlayer = forwardRef<TourPlayerHandle, TourPlayerProps>(function
             </button>
           ) : (
             <>
+              {chrome === 'full' && <HelpButton onClick={() => setHelpOpen(true)} />}
               <button
                 type="button"
                 className="viewer-btn"
@@ -844,99 +836,41 @@ export const TourPlayer = forwardRef<TourPlayerHandle, TourPlayerProps>(function
               </button>
             </>
           )}
-        </div>
+        </ControlRail>
       )}
 
-      {/* Scene strip */}
       {showChrome && scenes.length > 1 && (
-        <nav
-          data-viewer-ui
-          aria-label="Scenes"
-          className="absolute bottom-0 left-0 right-0 bg-gradient-to-t from-black/75 to-transparent pt-6"
-        >
-          <button
-            type="button"
-            className="absolute right-16 top-0 rounded-t-md bg-black/50 px-2 text-slate-200"
-            onClick={() => setStripOpen((o) => !o)}
-            aria-expanded={stripOpen}
-            aria-label={stripOpen ? 'Hide scene list' : 'Show scene list'}
-          >
-            {stripOpen ? <ChevronDownIcon size={16} /> : <ChevronUpIcon size={16} />}
-          </button>
-          {stripOpen && (
-            <ul className="flex gap-2 overflow-x-auto px-3 pb-3">
-              {scenes.map((s) => (
-                <li key={s.id} className="shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => void walkTo(s.id)}
-                    aria-current={s.id === scene?.id ? 'true' : undefined}
-                    aria-label={`Go to ${s.name}`}
-                    className={`group block w-28 overflow-hidden rounded-lg border-2 text-left transition ${
-                      s.id === scene?.id
-                        ? 'border-brand-400'
-                        : 'border-transparent hover:border-white/50'
-                    }`}
-                  >
-                    {s.thumbUrl ? (
-                      <img
-                        src={s.thumbUrl}
-                        alt=""
-                        className="h-14 w-full object-cover"
-                        loading="lazy"
-                      />
-                    ) : (
-                      <div className="h-14 w-full bg-ink-700" />
-                    )}
-                    <span className="block truncate bg-black/60 px-2 py-1 text-xs">{s.name}</span>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
-        </nav>
+        <SceneDock
+          scenes={scenes}
+          currentId={scene?.id}
+          open={stripOpen}
+          onToggle={() => setStripOpen((o) => !o)}
+          onSelect={(id) => void walkTo(id)}
+        />
       )}
 
-      {/* Info hotspot popup */}
-      {openInfo && (
-        <div
-          data-viewer-ui
-          role="dialog"
-          aria-modal="false"
-          aria-labelledby="hotspot-info-title"
-          className="absolute inset-x-3 bottom-3 z-10 mx-auto max-w-md rounded-2xl border border-white/10 bg-ink-900/95 p-4 shadow-2xl backdrop-blur sm:bottom-auto sm:left-auto sm:right-20 sm:top-20 sm:mx-0 sm:w-80"
-          onKeyDown={(e) => e.key === 'Escape' && setOpenInfo(null)}
-        >
-          <div className="mb-2 flex items-start justify-between gap-3">
-            <h2 id="hotspot-info-title" className="text-base font-semibold">
-              {openInfo.title}
-            </h2>
-            <button
-              type="button"
-              className="rounded p-1 text-slate-400 hover:text-white"
-              onClick={() => setOpenInfo(null)}
-              aria-label="Close"
-              autoFocus
-            >
-              <CloseIcon size={18} />
-            </button>
-          </div>
-          {openInfo.imageUrl && (
-            <img
-              src={openInfo.imageUrl}
-              alt=""
-              referrerPolicy="no-referrer"
-              loading="lazy"
-              className="mb-3 max-h-48 w-full rounded-lg object-cover"
-            />
-          )}
-          {openInfo.text && (
-            <p className="whitespace-pre-wrap text-sm leading-relaxed text-slate-300">
-              {openInfo.text}
-            </p>
-          )}
-        </div>
+      {openInfo && <InfoCard hotspot={openInfo} onClose={() => setOpenInfo(null)} />}
+
+      {chrome === 'full' && (
+        <HelpSheet
+          open={helpOpen}
+          title={title}
+          description={description}
+          onClose={() => setHelpOpen(false)}
+        />
       )}
+
+      <OnboardingHint
+        visible={
+          chrome === 'full' &&
+          hintVisible &&
+          imageState === 'ready' &&
+          !walking &&
+          !helpOpen &&
+          !openInfo &&
+          !stereo
+        }
+      />
 
       {children}
     </div>

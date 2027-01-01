@@ -7,7 +7,7 @@ export function Spinner({ size = 24, label = 'Loading' }: { size?: number; label
         width={size}
         height={size}
         viewBox="0 0 24 24"
-        className="animate-spin text-brand-400"
+        className="animate-spin text-ember-400"
         aria-hidden="true"
       >
         <circle
@@ -27,8 +27,12 @@ export function Spinner({ size = 24, label = 'Loading' }: { size?: number; label
 
 export function FullPageSpinner() {
   return (
-    <div className="grid h-full min-h-[50vh] place-items-center">
-      <Spinner size={32} />
+    <div className="grid h-full min-h-[50vh] place-items-center bg-ink-950">
+      <div className="flex flex-col items-center gap-4">
+        <img src="/favicon.svg" alt="" width={36} height={36} />
+        <Spinner size={28} label="Preparing the view" />
+        <p className="text-xs uppercase tracking-[0.18em] text-slate-400">Preparing the view</p>
+      </div>
     </div>
   );
 }
@@ -66,9 +70,9 @@ export function EmptyState({
   action?: ReactNode;
 }) {
   return (
-    <div className="mx-auto max-w-md rounded-2xl border border-dashed border-ink-600 p-10 text-center">
-      {icon && <div className="mb-3 flex justify-center text-brand-300">{icon}</div>}
-      <h2 className="mb-1 text-lg font-semibold">{title}</h2>
+    <div className="mx-auto max-w-md rounded-[1.5rem] border border-dashed border-white/15 bg-white/[0.02] p-10 text-center">
+      {icon && <div className="mb-3 flex justify-center text-ember-300">{icon}</div>}
+      <h2 className="mb-1 font-display text-2xl font-semibold">{title}</h2>
       <p className="text-sm text-slate-400">{message}</p>
       {action && <div className="mt-5">{action}</div>}
     </div>

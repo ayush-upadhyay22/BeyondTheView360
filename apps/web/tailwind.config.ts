@@ -34,10 +34,25 @@ export default {
           '0%': { transform: 'scale(0.8)', opacity: '0.9' },
           '100%': { transform: 'scale(1.8)', opacity: '0' },
         },
+        fadeUp: {
+          '0%': { opacity: '0', transform: 'translateY(10px)' },
+          '100%': { opacity: '1', transform: 'translateY(0)' },
+        },
+        fadeIn: {
+          '0%': { opacity: '0' },
+          '100%': { opacity: '1' },
+        },
+        hintFloat: {
+          '0%, 100%': { transform: 'translateY(0)' },
+          '50%': { transform: 'translateY(-4px)' },
+        },
       },
       animation: {
         shimmer: 'shimmer 1.6s infinite',
         'pulse-ring': 'pulseRing 1.8s ease-out infinite',
+        'fade-up': 'fadeUp 0.45s ease-out both',
+        'fade-in': 'fadeIn 0.35s ease-out both',
+        'hint-float': 'hintFloat 2.4s ease-in-out infinite',
       },
     },
   },

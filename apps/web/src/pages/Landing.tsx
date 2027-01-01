@@ -1,166 +1,122 @@
 import { lazy, Suspense } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import { BRAND } from '../config';
 import { PageShell } from '../components/Layout';
 import { Pricing } from '../components/Pricing';
-import { TourAssistant } from '../components/TourAssistant';
-import { Spinner } from '../components/feedback';
-import { CompassIcon, GogglesIcon, ImagesIcon, LinkIcon, UploadIcon } from '../components/icons';
+import { Reveal } from '../components/Reveal';
 import { useMe } from '../lib/auth';
-import { savePendingBrief } from '../lib/tourBrief';
 
 const SampleViewer = lazy(() =>
   import('../components/SampleViewer').then((m) => ({ default: m.SampleViewer })),
 );
 
-const FEATURES = [
-  {
-    icon: <UploadIcon />,
-    title: 'Drop in your panoramas',
-    text: 'Drag 360° photos from any camera. They upload straight to secure storage and are optimised for every screen automatically.',
-  },
-  {
-    icon: <LinkIcon />,
-    title: 'Connect rooms with a click',
-    text: 'Place hotspots right inside the panorama to walk between scenes or reveal notes, photos and details.',
-  },
-  {
-    icon: <CompassIcon />,
-    title: 'Set the first impression',
-    text: 'Choose where every scene starts and which way is north, so visitors always arrive facing the right way.',
-  },
-  {
-    icon: <GogglesIcon />,
-    title: 'Look around any way',
-    text: 'Drag, pinch, scroll, use the keyboard, tilt your phone or slip it into a cardboard headset.',
-  },
-  {
-    icon: <ImagesIcon />,
-    title: 'Share or embed',
-    text: 'Send a link or paste one line of HTML to put the tour on your own website.',
-  },
-];
-
-const STEPS = [
+const STORY = [
   {
     n: '01',
-    title: 'Describe the space',
-    text: 'Tell the assistant what the property is. It drafts the tour name and the room order.',
+    image: '/samples/row-house-hall.webp',
+    title: 'Upload the rooms',
+    text: 'Add 360° photos in walk order, starting at the entrance.',
   },
   {
     n: '02',
-    title: 'Upload and connect',
-    text: 'Add 360° photos in that order. The tour links the rooms, then you place the doorways.',
+    image: '/samples/villa-dining.webp',
+    title: 'Connect the walk',
+    text: 'Drag through each panorama, then tap a doorway to continue the tour.',
   },
   {
     n: '03',
-    title: 'Share the link',
-    text: 'Publish an unlisted or public tour, copy the link, or download the QR code.',
+    image: '/samples/row-house-garden.webp',
+    title: 'Share a single link',
+    text: 'Publish the walk, copy the URL, or embed it on your own site.',
   },
 ];
 
-function SampleLink({ className }: { className: string }) {
-  return (
-    <a href="#sample" className={className}>
-      View the live samples
-    </a>
-  );
-}
-
 export function Landing() {
   const me = useMe();
-  const navigate = useNavigate();
   return (
-    <PageShell>
-      <section className="relative overflow-hidden">
-        <div className="pointer-events-none absolute inset-0 -z-10 bg-[radial-gradient(ellipse_at_top,rgba(232,196,122,0.14),transparent_55%),radial-gradient(ellipse_at_bottom_right,rgba(56,189,248,0.12),transparent_50%)]" />
-        <div className="mx-auto grid max-w-6xl items-center gap-10 px-4 pb-16 pt-14 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)] lg:pt-20">
-          <div>
-            <p className="mb-5 inline-flex items-center gap-2 rounded-full border border-ember-400/30 bg-ember-400/10 px-3 py-1 text-[11px] font-medium uppercase tracking-[0.18em] text-ember-400">
-              AI-first 360° tours
-            </p>
-            <h1 className="font-display text-5xl font-semibold leading-[0.95] tracking-tight text-stone-50 sm:text-6xl lg:text-7xl">
-              {BRAND.tagline}
-              <span className="mt-2 block bg-gradient-to-r from-ember-400 via-amber-200 to-brand-300 bg-clip-text text-transparent">
-                Describe it. Walk it.
-              </span>
-            </h1>
-            <p className="mt-6 max-w-xl text-lg leading-relaxed text-slate-300">
-              Tell the assistant about the property. It plans the rooms, then you upload the photos
-              and share the tour.
-            </p>
-            <div className="mt-8 flex flex-wrap gap-3">
+    <PageShell overlayHeader>
+      <section id="sample" className="relative h-[100dvh] min-h-[36rem] overflow-hidden">
+        <Suspense
+          fallback={
+            <div className="absolute inset-0">
+              <img src="/samples/row-house.webp" alt="" className="h-full w-full object-cover" />
+              <div className="absolute inset-0 grid place-items-center bg-ink-950/35">
+                <p className="viewer-glass rounded-full px-4 py-2 text-xs tracking-wide text-stone-100">
+                  Loading the walk-through…
+                </p>
+              </div>
+            </div>
+          }
+        >
+          <SampleViewer hero />
+        </Suspense>
+        <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-black/55 via-transparent to-ink-950" />
+        <div className="pointer-events-none absolute inset-x-0 bottom-0 h-1/2 bg-gradient-to-t from-ink-950 via-ink-950/55 to-transparent" />
+        <div className="pointer-events-none absolute inset-x-0 bottom-0 z-[2] px-4 pb-10 pt-24 sm:px-8 sm:pb-14">
+          <div className="mx-auto flex max-w-6xl flex-col gap-6 lg:flex-row lg:items-end lg:justify-between">
+            <div className="max-w-xl animate-fade-up">
+              <p className="mb-4 inline-flex items-center gap-2 rounded-full border border-ember-400/30 bg-black/30 px-3 py-1 text-[11px] font-medium uppercase tracking-[0.18em] text-ember-300 backdrop-blur-md">
+                Immersive 360° tours
+              </p>
+              <h1 className="font-display text-5xl font-semibold leading-[0.95] tracking-tight text-stone-50 sm:text-6xl">
+                {BRAND.tagline}
+                <span className="mt-2 block bg-gradient-to-r from-ember-400 via-amber-200 to-stone-100 bg-clip-text text-transparent">
+                  Upload. Walk. Share.
+                </span>
+              </h1>
+              <p className="mt-5 max-w-lg text-base leading-relaxed text-stone-200/90 sm:text-lg">
+                Walk a real space now. Then upload your own panoramas and share the tour.
+              </p>
+            </div>
+            <div className="pointer-events-auto flex flex-wrap gap-3">
               <Link to={me.data ? '/app' : '/signup'} className="btn-primary px-6 py-3 text-base">
                 {me.data ? 'Open my tours' : 'Create your first tour'}
               </Link>
-              <SampleLink className="btn-secondary px-6 py-3 text-base" />
+              <Link
+                to="/demo"
+                className="btn-secondary bg-black/30 px-6 py-3 text-base backdrop-blur-md"
+              >
+                Open the studio demo
+              </Link>
             </div>
-            <p className="mt-5 text-sm text-slate-500">
-              Walk the row house or the villa. Drag to look around, then tap a doorway.
-            </p>
-          </div>
-          <div id="sample" className="scroll-mt-24">
-            <Suspense
-              fallback={
-                <div className="grid h-[min(72vh,640px)] place-items-center rounded-[1.75rem] border border-white/10 bg-ink-900">
-                  <Spinner size={28} />
-                </div>
-              }
-            >
-              <SampleViewer />
-            </Suspense>
           </div>
         </div>
       </section>
 
-      <section id="assistant" className="mx-auto max-w-3xl scroll-mt-24 px-4 pb-20">
-        <TourAssistant
-          actionLabel={me.data ? 'Create this tour' : 'Create an account to build it'}
-          onPlan={(plan) => {
-            savePendingBrief(plan.brief);
-            navigate(me.data ? '/app' : '/signup');
-          }}
-        />
-      </section>
-
-      <section id="features" className="mx-auto max-w-6xl scroll-mt-24 px-4 pb-20">
-        <div className="mb-8 max-w-2xl">
+      <section id="features" className="mx-auto max-w-6xl scroll-mt-24 px-4 py-20">
+        <Reveal>
           <p className="text-[11px] font-medium uppercase tracking-[0.18em] text-ember-400">
-            What you get
+            The walk-through
           </p>
-          <h2 className="mt-2 font-display text-4xl font-semibold tracking-tight">
-            A studio for immersive tours
+          <h2 className="mt-2 max-w-2xl font-display text-4xl font-semibold tracking-tight sm:text-5xl">
+            From the first photo to a link anyone can open
           </h2>
-        </div>
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {FEATURES.map((f) => (
-            <article
-              key={f.title}
-              className="card p-6 transition duration-300 hover:-translate-y-0.5 hover:border-ember-400/30"
-            >
-              <div className="mb-3 grid h-10 w-10 place-items-center rounded-lg bg-ember-400/10 text-ember-400">
-                {f.icon}
-              </div>
-              <h3 className="mb-1 font-semibold">{f.title}</h3>
-              <p className="text-sm leading-relaxed text-slate-400">{f.text}</p>
-            </article>
+        </Reveal>
+        <div className="mt-10 grid gap-5 lg:grid-cols-3">
+          {STORY.map((item) => (
+            <Reveal key={item.title}>
+              <article className="group overflow-hidden rounded-[1.6rem] border border-white/10 bg-ink-900/60">
+                <div className="aspect-[2/1] overflow-hidden">
+                  <img
+                    src={item.image}
+                    alt=""
+                    className="h-full w-full object-cover transition duration-700 group-hover:scale-[1.04]"
+                  />
+                </div>
+                <div className="p-5">
+                  <p className="font-display text-2xl text-ember-400">{item.n}</p>
+                  <h3 className="mt-1 font-display text-2xl font-semibold">{item.title}</h3>
+                  <p className="mt-2 text-sm leading-relaxed text-slate-400">{item.text}</p>
+                </div>
+              </article>
+            </Reveal>
           ))}
         </div>
       </section>
 
-      <section className="mx-auto max-w-6xl px-4 pb-24">
-        <div className="card grid gap-8 p-8 sm:grid-cols-3">
-          {STEPS.map((step) => (
-            <div key={step.n}>
-              <p className="font-display text-3xl text-ember-400">{step.n}</p>
-              <h3 className="mt-2 font-semibold">{step.title}</h3>
-              <p className="mt-2 text-sm leading-relaxed text-slate-400">{step.text}</p>
-            </div>
-          ))}
-        </div>
-      </section>
-
-      <Pricing />
+      <Reveal>
+        <Pricing />
+      </Reveal>
 
       <footer className="border-t border-white/10 py-10">
         <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-4 px-4 text-sm text-slate-500 sm:flex-row">
@@ -175,7 +131,7 @@ export function Landing() {
               Pricing
             </a>
             <Link to="/demo" className="hover:text-slate-200">
-              Full-screen samples
+              Studio demo
             </Link>
           </div>
         </div>

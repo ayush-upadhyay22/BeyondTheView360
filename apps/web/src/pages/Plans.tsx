@@ -57,13 +57,13 @@ function PlanCard({ plan, months }: { plan: PlanDTO; months: BillingTerm }) {
 
   return (
     <li
-      className={`card flex flex-col p-5 ${isCurrent ? 'border-brand-400/60' : ''}`}
+      className={`card flex flex-col p-5 ${isCurrent ? 'border-ember-400/60' : ''}`}
       aria-label={plan.name}
     >
       <div className="flex items-baseline justify-between gap-2">
         <h2 className="text-lg font-semibold">{plan.name}</h2>
         {isCurrent && (
-          <span className="rounded-full bg-brand-500/20 px-2 py-0.5 text-xs text-brand-200">
+          <span className="rounded-full bg-ember-400/20 px-2 py-0.5 text-xs text-ember-200">
             Current
           </span>
         )}
@@ -124,10 +124,10 @@ export default function Plans() {
     <PageShell>
       <div className="mx-auto max-w-6xl space-y-8 px-4 py-8">
         <div>
-          <h1 className="text-2xl font-semibold">Plans</h1>
+          <h1 className="font-display text-4xl font-semibold">Plans</h1>
           <p className="text-sm text-slate-400">
             Every account starts with a free trial. Pick the plan that fits how many tours you
-            publish.
+            publish. Prices are exclusive of GST. GST is extra.
           </p>
         </div>
 

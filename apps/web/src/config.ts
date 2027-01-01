@@ -24,6 +24,7 @@ export const SAMPLE_TOURS = [
     title: 'Row house',
     shareId: 'P6i9R6PG5e',
     blurb: 'A 20×50 row house, walked from the entrance through the rooms.',
+    poster: '/samples/row-house.webp',
   },
   {
     key: 'villa',
@@ -31,6 +32,7 @@ export const SAMPLE_TOURS = [
     title: 'Villa',
     shareId: 'BKSWNS9byM',
     blurb: 'A villa with hall, dining, kitchen, master bedroom and a floor plan.',
+    poster: '/samples/villa.webp',
   },
 ] as const;
 
@@ -54,12 +56,22 @@ export function sampleTourHref(shareId: string): string {
     : `${origin}${path}`;
 }
 
-export function sampleEmbedSrc(shareId: string): string {
-  const path = `/embed/${shareId}`;
+function sampleEmbedPath(shareId: string, ui: boolean): string {
+  const path = ui ? `/embed/${shareId}` : `/embed/${shareId}?ui=0&autoplay=1`;
   const origin = sampleOrigin();
   return origin === (typeof window !== 'undefined' ? window.location.origin : '')
     ? path
     : `${origin}${path}`;
+}
+
+/** Chrome-less autoplaying embed used as the landing hero background. */
+export function sampleEmbedSrc(shareId: string): string {
+  return sampleEmbedPath(shareId, false);
+}
+
+/** Full viewer embed used by the studio demo page. */
+export function sampleDemoEmbedSrc(shareId: string): string {
+  return sampleEmbedPath(shareId, true);
 }
 
 export function sampleTourIsExternal(shareId: string): boolean {

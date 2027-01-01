@@ -59,6 +59,18 @@
   html {
     scroll-behavior: smooth;
   }
+  @media (prefers-reduced-motion: reduce) {
+    html {
+      scroll-behavior: auto;
+    }
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
   body {
     @apply bg-ink-950 font-sans text-stone-100 antialiased;
   }
@@ -95,8 +107,29 @@
     @apply rounded-2xl border border-white/10 bg-ink-900/70 shadow-xl shadow-black/20 backdrop-blur;
   }
   .viewer-btn {
-    @apply grid h-10 w-10 place-items-center rounded-full bg-black/55 text-white backdrop-blur transition
-      hover:bg-black/75 aria-pressed:bg-ember-400 aria-pressed:text-ink-950;
+    @apply grid h-11 w-11 place-items-center rounded-full text-white transition duration-200
+      hover:scale-105 hover:bg-white/10 aria-pressed:bg-ember-400 aria-pressed:text-ink-950
+      aria-pressed:hover:bg-ember-300;
+  }
+  .viewer-glass {
+    @apply border border-white/15 bg-black/40 shadow-[0_16px_40px_-20px_rgba(0,0,0,0.8)] backdrop-blur-xl;
+  }
+  .viewer-chip {
+    @apply viewer-glass rounded-full px-3.5 py-2 text-sm text-stone-100;
+  }
+  .hotspot-label {
+    @apply pointer-events-none absolute left-1/2 max-w-[14rem] -translate-x-1/2 truncate whitespace-nowrap
+      rounded-full border border-white/15 bg-black/55 px-2.5 py-1 text-[11px] font-medium tracking-wide
+      text-white opacity-0 shadow-lg backdrop-blur-md transition duration-200;
+  }
+  .group:hover .hotspot-label,
+  .group:focus-visible .hotspot-label {
+    @apply opacity-100;
+  }
+  @media (hover: none) {
+    .hotspot-label {
+      opacity: 1;
+    }
   }
   .skeleton {
     @apply relative overflow-hidden rounded-lg bg-ink-800 before:absolute before:inset-0 before:-translate-x-full

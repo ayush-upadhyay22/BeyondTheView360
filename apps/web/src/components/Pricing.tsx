@@ -28,6 +28,10 @@ const FAQ = [
     q: 'How long can I edit a tour?',
     a: 'Each tour stays editable for the period shown on your plan after you create it. After that it is frozen: it stays online and viewable, but can no longer be changed. Contact us if you need to edit a frozen tour and we will reopen it.',
   },
+  {
+    q: 'Is GST included in the plan price?',
+    a: 'No. The prices shown are exclusive of GST. GST is extra and is added when you pay.',
+  },
 ];
 
 function PricingCard({
@@ -60,7 +64,7 @@ function PricingCard({
   );
 }
 
-/** Public plan catalogue for the home page. Quietly hides itself if the plans cannot load. */
+/** Public plan catalogue for the home page. Keeps the section if the plans cannot load. */
 export function Pricing() {
   const plans = usePlans();
   const me = useMe();
@@ -68,19 +72,22 @@ export function Pricing() {
   const [chosen, setChosen] = useState<BillingTerm>(1);
   const terms = commonTerms(plans.data ?? []);
   const months = terms.includes(chosen) ? chosen : 1;
-
-  if (plans.isError || (plans.data && plans.data.length === 0)) return null;
+  const catalogue = plans.data ?? [];
+  const unavailable = plans.isError || (!plans.isPending && catalogue.length === 0);
 
   return (
-    <section id="pricing" aria-labelledby="pricing-title" className="scroll-mt-16 pb-24">
+    <section id="pricing" aria-labelledby="pricing-title" className="scroll-mt-24 pb-24">
       <div className="mx-auto max-w-6xl px-4">
         <div className="mx-auto max-w-2xl text-center">
-          <h2 id="pricing-title" className="font-display text-4xl font-semibold tracking-tight">
+          <h2
+            id="pricing-title"
+            className="font-display text-4xl font-semibold tracking-tight sm:text-5xl"
+          >
             Simple pricing
           </h2>
           <p className="mt-3 text-slate-300">
-            Every account starts with a free trial, no card needed. Pick a plan when you are ready
-            to keep publishing.
+            Every account starts with a free trial, no card needed. Prices are exclusive of GST. GST
+            is extra.
           </p>
         </div>
 
@@ -88,17 +95,21 @@ export function Pricing() {
           <div className="grid place-items-center py-16">
             <Spinner size={28} />
           </div>
+        ) : unavailable ? (
+          <p className="mt-8 text-center text-sm text-slate-400">
+            Plans could not be loaded right now. You can still start a free trial.
+          </p>
         ) : (
           <>
             <div className="mt-8 text-center">
-              <TermToggle terms={terms} value={months} onChange={setChosen} plans={plans.data} />
+              <TermToggle terms={terms} value={months} onChange={setChosen} plans={catalogue} />
             </div>
             <ul
               className={`mx-auto mt-8 grid gap-5 sm:grid-cols-2 ${
-                plans.data.length > 2 ? 'max-w-6xl lg:grid-cols-3' : 'max-w-3xl'
+                catalogue.length > 2 ? 'max-w-6xl lg:grid-cols-3' : 'max-w-3xl'
               }`}
             >
-              {plans.data.map((p) => (
+              {catalogue.map((p) => (
                 <PricingCard key={p.key} plan={p} signedIn={signedIn} months={months} />
               ))}
             </ul>

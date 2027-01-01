@@ -67,7 +67,7 @@ export function TermToggle({
             aria-checked={on}
             onClick={() => onChange(m)}
             className={`rounded-full px-4 py-1.5 text-sm transition ${
-              on ? 'bg-brand-500 text-white' : 'text-slate-300 hover:text-white'
+              on ? 'bg-ember-400 text-ink-950' : 'text-slate-300 hover:text-white'
             }`}
           >
             {termLabel(m)}
@@ -96,12 +96,15 @@ export function PlanPrice({
   const b = termBreakdown(plan, months);
   if (!b) {
     return (
-      <p className="mt-2">
-        <span className={`${className} font-semibold`}>
-          {formatPrice(plan.priceMonthlyCents, plan.currency)}
-        </span>
-        {plan.priceMonthlyCents > 0 && <span className="text-sm text-slate-400"> / month</span>}
-      </p>
+      <div className="mt-2">
+        <p>
+          <span className={`${className} font-semibold`}>
+            {formatPrice(plan.priceMonthlyCents, plan.currency)}
+          </span>
+          {plan.priceMonthlyCents > 0 && <span className="text-sm text-slate-400"> / month</span>}
+        </p>
+        {plan.priceMonthlyCents > 0 && <p className="mt-1 text-xs text-slate-400">GST extra</p>}
+      </div>
     );
   }
   return (
@@ -122,6 +125,7 @@ export function PlanPrice({
           {months === 1 ? ' / month' : ` for ${termLabel(months)}`}
         </span>
       </p>
+      {plan.priceMonthlyCents > 0 && <p className="mt-1 text-xs text-slate-400">GST extra</p>}
       {months > 1 && (
         <p className="mt-1 text-sm text-slate-400">
           {formatPrice(b.perMonth, plan.currency)} / month

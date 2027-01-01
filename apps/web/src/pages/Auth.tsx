@@ -5,7 +5,6 @@ import { Logo } from '../components/Layout';
 import { FullPageSpinner, InlineError } from '../components/feedback';
 import { errorMessage } from '../lib/api';
 import { useLogin, useLogout, useMe, useSignup } from '../lib/auth';
-import { readPendingBrief } from '../lib/tourBrief';
 
 /** Only allow same-app relative redirects (prevents open redirects via ?next=). */
 function safeNext(next: string | null, fallback = '/app'): string {
@@ -23,9 +22,15 @@ function AuthCard({
 }) {
   return (
     <div className="relative flex min-h-full flex-col items-center justify-center px-4 py-12">
-      <div className="pointer-events-none absolute inset-0 -z-10 bg-[radial-gradient(ellipse_at_top,rgba(232,196,122,0.16),transparent_55%),radial-gradient(ellipse_at_bottom,rgba(56,189,248,0.1),transparent_50%)]" />
-      <Logo className="mb-8 text-xl" />
-      <div className="card w-full max-w-sm p-6 sm:p-8">
+      <img
+        src="/samples/row-house.webp"
+        alt=""
+        className="pointer-events-none absolute inset-0 h-full w-full object-cover opacity-25"
+      />
+      <div className="pointer-events-none absolute inset-0 bg-ink-950/70" />
+      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_top,rgba(232,196,122,0.18),transparent_55%)]" />
+      <Logo className="relative mb-8 text-xl" />
+      <div className="card relative w-full max-w-sm rounded-[1.5rem] p-6 sm:p-8">
         <h1 className="font-display text-3xl font-semibold">{title}</h1>
         <p className="mb-6 mt-1 text-sm text-slate-400">{subtitle}</p>
         {children}
@@ -65,7 +70,7 @@ export function Login() {
       subtitle={
         <>
           New to {BRAND.name}?{' '}
-          <Link className="text-brand-300 hover:underline" to="/signup">
+          <Link className="text-ember-300 hover:underline" to="/signup">
             Create an account
           </Link>
         </>
@@ -152,7 +157,7 @@ export function AdminLogin() {
       subtitle={
         <>
           Staff only. Looking for your tours?{' '}
-          <Link className="text-brand-300 hover:underline" to="/login">
+          <Link className="text-ember-300 hover:underline" to="/login">
             Go to the normal login
           </Link>
         </>
@@ -206,8 +211,6 @@ export function Signup() {
   const navigate = useNavigate();
   const f = useAuthForm();
   const [touched, setTouched] = useState(false);
-  const pendingBrief = readPendingBrief();
-
   if (me.isPending) return <FullPageSpinner />;
   if (me.data) return <Navigate to="/app" replace />;
 
@@ -228,11 +231,8 @@ export function Signup() {
       title="Create your account"
       subtitle={
         <>
-          {pendingBrief
-            ? 'Your tour plan is saved. Create an account and the assistant will open it on your dashboard.'
-            : 'Start with a free trial, no card needed.'}{' '}
-          Already have an account?{' '}
-          <Link className="text-brand-300 hover:underline" to="/login">
+          Start with a free trial, no card needed. Already have an account?{' '}
+          <Link className="text-ember-300 hover:underline" to="/login">
             Log in
           </Link>
         </>

@@ -32,19 +32,19 @@ export function MiniMap({
   const current = pinned.find((s) => s.id === currentId);
 
   return (
-    <div data-viewer-ui className={`absolute left-3 z-[1] ${className}`}>
+    <div data-viewer-ui className={`absolute left-3 z-[1] sm:left-4 ${className}`}>
       <button
         type="button"
         onClick={() => setOpen((o) => !o)}
         aria-expanded={open}
-        className="flex items-center gap-1.5 rounded-full bg-black/55 px-3 py-1.5 text-xs font-medium text-white backdrop-blur hover:bg-black/75"
+        className="viewer-glass flex min-h-10 items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium text-white transition hover:bg-black/55"
       >
         <MapIcon size={14} /> Floor plan
         <ChevronUpIcon size={12} className={open ? '' : 'rotate-180'} />
       </button>
       {open && (
         <div
-          className="relative mt-2 w-40 overflow-hidden rounded-xl border border-white/15 bg-white/90 shadow-xl sm:w-52"
+          className="relative mt-2 w-40 overflow-hidden rounded-2xl border border-white/15 bg-white/90 shadow-xl sm:w-52"
           style={{ aspectRatio: `${floorPlan.width} / ${floorPlan.height}` }}
         >
           <img
@@ -82,7 +82,7 @@ export function MiniMap({
                       }}
                       aria-hidden="true"
                     >
-                      <path d="M0 0 L-22 -46 A50 50 0 0 1 22 -46 Z" fill="rgba(14,165,233,0.45)" />
+                      <path d="M0 0 L-22 -46 A50 50 0 0 1 22 -46 Z" fill="rgba(232,196,122,0.5)" />
                     </svg>
                   )}
                   <button
@@ -93,8 +93,8 @@ export function MiniMap({
                     title={s.name}
                     className={`relative block rounded-full border-2 border-white shadow ${
                       isCurrent
-                        ? 'h-4 w-4 bg-brand-500 ring-2 ring-brand-300'
-                        : 'h-3.5 w-3.5 bg-ink-700 hover:bg-brand-400'
+                        ? 'h-4 w-4 bg-ember-400 ring-2 ring-ember-200'
+                        : 'h-3.5 w-3.5 bg-ink-700 hover:bg-ember-400'
                     }`}
                   />
                 </li>

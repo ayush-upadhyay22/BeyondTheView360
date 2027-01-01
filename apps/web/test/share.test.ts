@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { SAMPLE_HOST, SAMPLE_TOURS, sampleEmbedSrc, sampleTourHref } from '../src/config';
+import {
+  SAMPLE_HOST,
+  SAMPLE_TOURS,
+  sampleDemoEmbedSrc,
+  sampleEmbedSrc,
+  sampleTourHref,
+} from '../src/config';
 import { qrFileName } from '../src/lib/qr';
 import { embedSnippet, embedUrl, shareUrl } from '../src/lib/share';
 
@@ -32,7 +38,8 @@ describe('sample tours', () => {
   it('points at the hosted row house and villa', () => {
     expect(SAMPLE_TOURS.map((tour) => tour.shareId)).toEqual(['P6i9R6PG5e', 'BKSWNS9byM']);
     expect(sampleTourHref('P6i9R6PG5e')).toBe(`${SAMPLE_HOST}/t/P6i9R6PG5e`);
-    expect(sampleEmbedSrc('BKSWNS9byM')).toBe(`${SAMPLE_HOST}/embed/BKSWNS9byM`);
+    expect(sampleEmbedSrc('BKSWNS9byM')).toBe(`${SAMPLE_HOST}/embed/BKSWNS9byM?ui=0&autoplay=1`);
+    expect(sampleDemoEmbedSrc('P6i9R6PG5e')).toBe(`${SAMPLE_HOST}/embed/P6i9R6PG5e`);
   });
 });
 

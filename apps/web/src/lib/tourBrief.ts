@@ -7,7 +7,6 @@ export interface TourPlan {
   tips: string[];
 }
 
-const PENDING_BRIEF_KEY = 'btv:pending-brief';
 const PLAN_PREFIX = 'btv:tour-plan:';
 
 const ROOM_WORDS = [
@@ -215,38 +214,6 @@ export function tidySceneName(name: string): string {
     .replace(/\s+/g, ' ')
     .trim();
   return titleCase(cleaned).slice(0, 120) || 'Untitled scene';
-}
-
-export function savePendingBrief(brief: string): void {
-  try {
-    sessionStorage.setItem(PENDING_BRIEF_KEY, brief);
-  } catch {
-    // Private mode can block storage; the signup page still works without the draft.
-  }
-}
-
-export function readPendingBrief(): string {
-  try {
-    return sessionStorage.getItem(PENDING_BRIEF_KEY) ?? '';
-  } catch {
-    return '';
-  }
-}
-
-export function clearPendingBrief(): void {
-  try {
-    sessionStorage.removeItem(PENDING_BRIEF_KEY);
-  } catch {
-    // Ignore storage failures.
-  }
-}
-
-export function saveTourPlan(tourId: string, plan: TourPlan): void {
-  try {
-    sessionStorage.setItem(PLAN_PREFIX + tourId, JSON.stringify(plan));
-  } catch {
-    // The editor still works without the shot list.
-  }
 }
 
 export function readTourPlan(tourId: string): TourPlan | null {

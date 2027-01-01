@@ -106,7 +106,7 @@ No `.env` files are needed for local development: each app falls back to its `.e
 override values. MinIO's console is at <http://localhost:9001> (`btvminio` /
 `btv_minio_local_secret`, local only).
 
-`/demo` shows the viewer with two panoramas drawn in the browser, without any backend.
+`/demo` opens the hosted row house and villa sample tours.
 
 ## Walk-through tours
 

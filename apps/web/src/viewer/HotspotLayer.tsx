@@ -177,7 +177,7 @@ function Marker({
 }) {
   const ring = selected
     ? 'ring-4 ring-white'
-    : 'group-focus-visible:ring-4 group-focus-visible:ring-brand-200';
+    : 'group-focus-visible:ring-4 group-focus-visible:ring-ember-200';
 
   if (h.kind === 'next' || h.kind === 'back') {
     return (
@@ -187,52 +187,49 @@ function Marker({
           className="relative grid h-16 w-16 place-items-center"
           style={{ transform: 'perspective(260px) rotateX(48deg)' }}
         >
-          <span className="pointer-events-none absolute inset-0 rounded-full bg-white/25 motion-safe:animate-pulse-ring" />
+          <span className="pointer-events-none absolute inset-0 rounded-full bg-ember-300/35 motion-safe:animate-pulse-ring" />
           <span
-            className={`pointer-events-auto relative grid h-14 w-14 place-items-center rounded-full border-[3px] border-white bg-black/45 text-white shadow-xl shadow-black/50 backdrop-blur-sm transition group-hover:scale-110 group-hover:bg-brand-500/80 ${ring}`}
+            className={`pointer-events-auto relative grid h-14 w-14 place-items-center rounded-full border border-white/80 bg-black/40 text-white shadow-xl shadow-black/50 backdrop-blur-md transition duration-200 group-hover:scale-110 group-hover:border-ember-300 group-hover:bg-ember-400/80 group-hover:text-ink-950 ${ring}`}
           >
             {h.kind === 'next' ? (
-              <ArrowUpIcon size={28} strokeWidth={2.6} />
+              <ArrowUpIcon size={26} strokeWidth={2.4} />
             ) : (
-              <ArrowDownIcon size={28} strokeWidth={2.6} />
+              <ArrowDownIcon size={26} strokeWidth={2.4} />
             )}
           </span>
         </span>
-        <span className="pointer-events-none absolute left-1/2 top-[85%] max-w-[14rem] -translate-x-1/2 truncate whitespace-nowrap rounded-md bg-black/70 px-2 py-0.5 text-xs font-medium text-white opacity-0 backdrop-blur transition group-hover:opacity-100 group-focus-visible:opacity-100">
-          {label}
-        </span>
+        <span className="hotspot-label top-[88%]">{label}</span>
       </>
     );
   }
 
   if (h.kind === 'link') {
     return (
-      <span
-        className={`flex max-w-[16rem] items-center gap-1.5 rounded-full border-2 border-white/90 bg-brand-500/90 py-1 pl-1.5 pr-3 text-sm font-medium text-white shadow-lg shadow-black/40 transition group-hover:bg-brand-400 ${ring}`}
-      >
-        <span className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-white/20">
-          <LinkIcon size={14} />
+      <>
+        <span className="relative grid h-12 w-12 place-items-center">
+          <span className="pointer-events-none absolute inset-0 rounded-full bg-white/30 motion-safe:animate-pulse-ring" />
+          <span
+            className={`relative grid h-11 w-11 place-items-center rounded-full border border-white/80 bg-black/40 text-white shadow-lg shadow-black/40 backdrop-blur-md transition duration-200 group-hover:scale-110 group-hover:border-ember-300 group-hover:bg-ember-400 group-hover:text-ink-950 ${ring}`}
+          >
+            <LinkIcon size={16} />
+          </span>
         </span>
-        <span className="truncate">{label}</span>
-      </span>
+        <span className="hotspot-label top-full mt-1.5">{label}</span>
+      </>
     );
   }
 
   return (
     <>
-      <span className="relative grid h-11 w-11 place-items-center">
-        <span className="pointer-events-none absolute inset-0 rounded-full bg-ember-400/50 motion-safe:animate-pulse-ring" />
+      <span className="relative grid h-12 w-12 place-items-center">
+        <span className="pointer-events-none absolute inset-0 rounded-full bg-ember-400/45 motion-safe:animate-pulse-ring" />
         <span
-          className={`relative grid h-10 w-10 place-items-center rounded-full border-2 border-white/90 bg-ember-500/90 text-white shadow-lg shadow-black/40 ${ring}`}
+          className={`relative grid h-11 w-11 place-items-center rounded-full border border-ember-200/90 bg-black/45 text-ember-200 shadow-lg shadow-black/40 backdrop-blur-md transition duration-200 group-hover:scale-110 group-hover:bg-ember-400 group-hover:text-ink-950 ${ring}`}
         >
           <InfoIcon size={18} />
         </span>
       </span>
-      {label && (
-        <span className="pointer-events-none absolute left-1/2 top-full mt-1 max-w-[14rem] -translate-x-1/2 truncate whitespace-nowrap rounded-md bg-black/70 px-2 py-1 text-xs font-medium text-white opacity-0 backdrop-blur transition group-hover:opacity-100 group-focus-visible:opacity-100">
-          {label}
-        </span>
-      )}
+      {label && <span className="hotspot-label top-full mt-1.5">{label}</span>}
     </>
   );
 }

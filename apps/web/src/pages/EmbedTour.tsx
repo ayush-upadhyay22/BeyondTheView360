@@ -1,9 +1,9 @@
 import { useParams } from 'react-router-dom';
 import { BRAND } from '../config';
-import { Spinner } from '../components/feedback';
 import { usePublicTour, useDocumentTitle, useViewerParams, useViewPing } from '../lib/publicTour';
 import { shareUrl } from '../lib/share';
 import { TourPlayer } from '../viewer/TourPlayer';
+import { LoadingVeil } from '../viewer/ViewerChrome';
 import { NoScenes, TourUnavailable } from './PublicTour';
 
 /** Chrome-less page meant to live inside an <iframe> on other sites. */
@@ -18,9 +18,7 @@ export default function EmbedTour() {
   return (
     <div className="relative h-[100dvh] overflow-hidden bg-ink-950 text-white">
       {query.isPending ? (
-        <div className="grid h-full place-items-center">
-          <Spinner size={28} />
-        </div>
+        <LoadingVeil label="Loading tour…" fullscreen />
       ) : query.isError || !tour ? (
         <TourUnavailable error={query.error} compact />
       ) : tour.scenes.length === 0 ? (
@@ -34,6 +32,7 @@ export default function EmbedTour() {
           floorPlan={tour.floorPlan}
           autoplay={view.autoplay}
           title={tour.title}
+          description={tour.description || undefined}
           chrome={view.ui ? 'full' : 'none'}
         >
           {view.ui && (
@@ -42,7 +41,7 @@ export default function EmbedTour() {
               target="_blank"
               rel="noopener noreferrer"
               data-viewer-ui
-              className="absolute right-[4.5rem] top-5 rounded-full bg-black/50 px-2.5 py-1 text-[11px] text-slate-200 backdrop-blur hover:bg-black/70"
+              className="viewer-glass absolute right-3 top-[4.35rem] z-[2] rounded-full px-2.5 py-1 text-[11px] text-stone-200 transition hover:bg-black/55 sm:right-4"
             >
               {BRAND.name} ↗
             </a>
